@@ -1,0 +1,39 @@
+{
+  "name": "daftar-electronic",
+  "version": "0.5.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test:core": "tsc --module commonjs --target ES2022 --moduleResolution node --lib DOM,DOM.Iterable,ES2022 --skipLibCheck --outDir .test-build lib/calculator.ts lib/dates.ts lib/inline-content.ts lib/page-styles.ts lib/preferences.ts lib/ink-recognition.ts lib/types.ts && node --test tests/core.test.cjs",
+    "test": "npm run test:core",
+    "db:migrate": "node scripts/migrate.mjs",
+    "admin:promote": "node scripts/promote-admin.mjs"
+  },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.27",
+    "better-auth": "^1.7.27",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "idb": "^8.0.2",
+    "lucide-react": "^0.468.0",
+    "next": "^15.1.6",
+    "pg": "^8.23.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.0.3",
+    "@types/react-dom": "^19.0.2",
+    "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "postcss": "8.5.23"
+  }
+}

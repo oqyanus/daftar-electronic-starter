@@ -1,0 +1,25 @@
+{
+  "name": "داپ | دفتر الکترونیک پَلمه",
+  "short_name": "داپ",
+  "description": "داپ، مخفف دفتر الکترونیک پَلمه",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#06152f",
+  "theme_color": "#081d40"
+}

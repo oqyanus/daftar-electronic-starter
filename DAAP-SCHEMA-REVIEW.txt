@@ -1,0 +1,870 @@
+﻿==========================================================================================
+FILE: lib/server/schema.ts
+==========================================================================================
+SIZE: 13514 bytes
+SHA256: F133D52B175E38CA1DA47AA36DADD26D5234CE180E1251A1EA6372635986B419
+UTF8_BOM: False
+import {
+  pgTable,
+  text,
+  boolean,
+  timestamp,
+  integer,
+  numeric,
+  jsonb,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+// Better Auth core tables. Property names intentionally match Better Auth;
+// physical PostgreSQL columns use snake_case.
+export const user = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  phoneNumber: text('phone_number').unique(),
+  phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
+  role: text('role').notNull().default('user'),
+  banned: boolean('banned').notNull().default(false),
+  banReason: text('ban_reason'),
+  banExpires: timestamp('ban_expires', { withTimezone: true }),
+});
+
+export const session = pgTable('session', {
+  id: text('id').primaryKey(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  token: text('token').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  impersonatedBy: text('impersonated_by'),
+}, (table) => ({ userIdx: index('session_user_id_idx').on(table.userId) }));
+
+export const account = pgTable('account', {
+  id: text('id').primaryKey(),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ userIdx: index('account_user_id_idx').on(table.userId), providerAccountUnique: uniqueIndex('account_provider_account_uq').on(table.providerId, table.accountId) }));
+
+export const verification = pgTable('verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ identifierIdx: index('verification_identifier_idx').on(table.identifier) }));
+
+// DAAP business tables.
+export const organizations = pgTable('organizations', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  ownerUserId: text('owner_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  status: text('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const organizationMemberships = pgTable('organization_memberships', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  role: text('role').notNull().default('member'),
+  status: text('status').notNull().default('active'),
+  invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  orgUserUnique: uniqueIndex('organization_memberships_org_user_uq').on(table.organizationId, table.userId),
+  userIdx: index('organization_memberships_user_idx').on(table.userId),
+}));
+
+export const currencies = pgTable('currencies', {
+  code: text('code').primaryKey(),
+  name: text('name').notNull(),
+  symbol: text('symbol').notNull(),
+  kind: text('kind').notNull().default('fiat'),
+  decimalPlaces: integer('decimal_places').notNull().default(0),
+  enabled: boolean('enabled').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const currencyExchangeRates = pgTable('currency_exchange_rates', {
+  id: text('id').primaryKey(),
+  baseCurrencyCode: text('base_currency_code').notNull().references(() => currencies.code, { onDelete: 'restrict' }),
+  quoteCurrencyCode: text('quote_currency_code').notNull().references(() => currencies.code, { onDelete: 'restrict' }),
+  rate: numeric('rate', { precision: 24, scale: 10 }).notNull(),
+  source: text('source').notNull().default('admin'),
+  validAt: timestamp('valid_at', { withTimezone: true }).notNull().defaultNow(),
+  enabled: boolean('enabled').notNull().default(true),
+}, (table) => ({ pairIdx: index('currency_exchange_rates_pair_idx').on(table.baseCurrencyCode, table.quoteCurrencyCode) }));
+
+export const paymentProviders = pgTable('payment_providers', {
+  id: text('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  title: text('title').notNull(),
+  market: text('market').notNull(),
+  providerType: text('provider_type').notNull(),
+  supportedCurrencies: jsonb('supported_currencies').$type<string[]>().notNull().default([]),
+  network: text('network'),
+  enabled: boolean('enabled').notNull().default(false),
+  publicConfig: jsonb('public_config').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const subscriptionPlans = pgTable('subscription_plans', {
+  id: text('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  tier: text('tier').notNull(),
+  title: text('title').notNull(),
+  durationMonths: integer('duration_months'),
+  durationDays: integer('duration_days'),
+  trialDays: integer('trial_days').notNull().default(0),
+  features: jsonb('features').$type<string[]>().notNull().default([]),
+  isNegotiable: boolean('is_negotiable').notNull().default(false),
+  enabled: boolean('enabled').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const planPrices = pgTable('plan_prices', {
+  id: text('id').primaryKey(),
+  planId: text('plan_id').notNull().references(() => subscriptionPlans.id, { onDelete: 'cascade' }),
+  currencyCode: text('currency_code').notNull().references(() => currencies.code, { onDelete: 'restrict' }),
+  amount: numeric('amount', { precision: 20, scale: 6 }).notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ planCurrencyUnique: uniqueIndex('plan_prices_plan_currency_uq').on(table.planId, table.currencyCode) }));
+
+export const subscriptions = pgTable('subscriptions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  planId: text('plan_id').notNull().references(() => subscriptionPlans.id, { onDelete: 'restrict' }),
+  status: text('status').notNull().default('pending'),
+  currencyCode: text('currency_code').notNull().references(() => currencies.code, { onDelete: 'restrict' }),
+  amount: numeric('amount', { precision: 20, scale: 6 }).notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ userIdx: index('subscriptions_user_idx').on(table.userId), statusIdx: index('subscriptions_status_idx').on(table.status) }));
+
+export const paymentTransactions = pgTable('payment_transactions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  subscriptionId: text('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
+  provider: text('provider').notNull(),
+  currencyCode: text('currency_code').notNull().references(() => currencies.code, { onDelete: 'restrict' }),
+  amount: numeric('amount', { precision: 20, scale: 6 }).notNull(),
+  status: text('status').notNull().default('pending'),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  providerReference: text('provider_reference'),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ userIdx: index('payment_transactions_user_idx').on(table.userId), statusIdx: index('payment_transactions_status_idx').on(table.status) }));
+
+export const userDevices = pgTable('user_devices', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  deviceKey: text('device_key').notNull(),
+  deviceName: text('device_name'),
+  platform: text('platform').notNull(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ userDeviceUnique: uniqueIndex('user_devices_user_key_uq').on(table.userId, table.deviceKey), userIdx: index('user_devices_user_idx').on(table.userId) }));
+
+// Cloud documents are ciphertext-only. The server must not receive plaintext notebook content.
+export const cloudDocuments = pgTable('cloud_documents', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  clientDocumentId: text('client_document_id').notNull(),
+  encryptedPayload: text('encrypted_payload').notNull(),
+  encryptionVersion: integer('encryption_version').notNull().default(1),
+  schemaVersion: integer('schema_version').notNull().default(1),
+  clientUpdatedAt: timestamp('client_updated_at', { withTimezone: true }).notNull(),
+  serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+}, (table) => ({ userClientUnique: uniqueIndex('cloud_documents_user_client_uq').on(table.userId, table.clientDocumentId), userIdx: index('cloud_documents_user_idx').on(table.userId) }));
+
+export const auditLogs = pgTable('audit_logs', {
+  id: text('id').primaryKey(),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  entityType: text('entity_type'),
+  entityId: text('entity_id'),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ actorIdx: index('audit_logs_actor_idx').on(table.actorUserId), createdIdx: index('audit_logs_created_idx').on(table.createdAt) }));
+
+export const bulkImportJobs = pgTable('bulk_import_jobs', {
+  id: text('id').primaryKey(),
+  createdBy: text('created_by').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  fileName: text('file_name').notNull(),
+  status: text('status').notNull().default('queued'),
+  totalRows: integer('total_rows').notNull().default(0),
+  createdCount: integer('created_count').notNull().default(0),
+  skippedCount: integer('skipped_count').notNull().default(0),
+  failedCount: integer('failed_count').notNull().default(0),
+  report: jsonb('report').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const systemSettings = pgTable('system_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').$type<unknown>().notNull(),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authSchema = { user, session, account, verification };
+export const schema = {
+  user, session, account, verification,
+  organizations, organizationMemberships, currencies, currencyExchangeRates, paymentProviders, subscriptionPlans, planPrices,
+  subscriptions, paymentTransactions, userDevices, cloudDocuments, auditLogs,
+  bulkImportJobs, systemSettings,
+};
+
+
+==========================================================================================
+FILE: migrations/0001_daap_core.sql
+==========================================================================================
+SIZE: 13894 bytes
+SHA256: 88A90EA9416BD2883EE1BD94949CF9B1DAD5270C385246ABBCCBCA6D75C3BA7A
+UTF8_BOM: False
+-- DAAP core schema v1. Run only after DATABASE_URL points to the intended PostgreSQL database.
+-- Monetary amounts are stored as decimal strings/numeric values with their currency code.
+-- Notebook payloads in cloud_documents must be client-encrypted ciphertext only.
+
+CREATE TABLE IF NOT EXISTS "user" (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  email text NOT NULL UNIQUE,
+  email_verified boolean NOT NULL DEFAULT false,
+  image text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  phone_number text UNIQUE,
+  phone_number_verified boolean NOT NULL DEFAULT false,
+  role text NOT NULL DEFAULT 'user',
+  banned boolean NOT NULL DEFAULT false,
+  ban_reason text,
+  ban_expires timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS "session" (
+  id text PRIMARY KEY,
+  expires_at timestamptz NOT NULL,
+  token text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  ip_address text,
+  user_agent text,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  impersonated_by text
+);
+CREATE INDEX IF NOT EXISTS session_user_id_idx ON "session"(user_id);
+
+CREATE TABLE IF NOT EXISTS "account" (
+  id text PRIMARY KEY,
+  account_id text NOT NULL,
+  provider_id text NOT NULL,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  access_token text,
+  refresh_token text,
+  id_token text,
+  access_token_expires_at timestamptz,
+  refresh_token_expires_at timestamptz,
+  scope text,
+  password text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS account_user_id_idx ON "account"(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS account_provider_account_uq ON "account"(provider_id, account_id);
+
+CREATE TABLE IF NOT EXISTS "verification" (
+  id text PRIMARY KEY,
+  identifier text NOT NULL,
+  value text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS verification_identifier_idx ON "verification"(identifier);
+
+CREATE TABLE IF NOT EXISTS organizations (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  slug text NOT NULL UNIQUE,
+  owner_user_id text NOT NULL REFERENCES "user"(id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS organization_memberships (
+  id text PRIMARY KEY,
+  organization_id text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  role text NOT NULL DEFAULT 'member',
+  status text NOT NULL DEFAULT 'active',
+  invited_by text REFERENCES "user"(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT organization_memberships_org_user_uq UNIQUE (organization_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS organization_memberships_user_idx ON organization_memberships(user_id);
+
+CREATE TABLE IF NOT EXISTS currencies (
+  code text PRIMARY KEY,
+  name text NOT NULL,
+  symbol text NOT NULL,
+  kind text NOT NULL DEFAULT 'fiat',
+  decimal_places integer NOT NULL DEFAULT 0 CHECK (decimal_places BETWEEN 0 AND 12),
+  enabled boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS currency_exchange_rates (
+  id text PRIMARY KEY,
+  base_currency_code text NOT NULL REFERENCES currencies(code) ON DELETE RESTRICT,
+  quote_currency_code text NOT NULL REFERENCES currencies(code) ON DELETE RESTRICT,
+  rate numeric(24,10) NOT NULL CHECK (rate > 0),
+  source text NOT NULL DEFAULT 'admin',
+  valid_at timestamptz NOT NULL DEFAULT now(),
+  enabled boolean NOT NULL DEFAULT true
+);
+CREATE INDEX IF NOT EXISTS currency_exchange_rates_pair_idx ON currency_exchange_rates(base_currency_code, quote_currency_code);
+
+CREATE TABLE IF NOT EXISTS payment_providers (
+  id text PRIMARY KEY,
+  code text NOT NULL UNIQUE,
+  title text NOT NULL,
+  market text NOT NULL,
+  provider_type text NOT NULL,
+  supported_currencies jsonb NOT NULL DEFAULT '[]'::jsonb,
+  network text,
+  enabled boolean NOT NULL DEFAULT false,
+  public_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS subscription_plans (
+  id text PRIMARY KEY,
+  code text NOT NULL UNIQUE,
+  tier text NOT NULL,
+  title text NOT NULL,
+  duration_months integer,
+  duration_days integer,
+  trial_days integer NOT NULL DEFAULT 0,
+  features jsonb NOT NULL DEFAULT '[]'::jsonb,
+  is_negotiable boolean NOT NULL DEFAULT false,
+  enabled boolean NOT NULL DEFAULT true,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS plan_prices (
+  id text PRIMARY KEY,
+  plan_id text NOT NULL REFERENCES subscription_plans(id) ON DELETE CASCADE,
+  currency_code text NOT NULL REFERENCES currencies(code) ON DELETE RESTRICT,
+  amount numeric(20,6) NOT NULL CHECK (amount >= 0),
+  enabled boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT plan_prices_plan_currency_uq UNIQUE (plan_id, currency_code)
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE RESTRICT,
+  plan_id text NOT NULL REFERENCES subscription_plans(id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'pending',
+  currency_code text NOT NULL REFERENCES currencies(code) ON DELETE RESTRICT,
+  amount numeric(20,6) NOT NULL CHECK (amount >= 0),
+  starts_at timestamptz,
+  ends_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS subscriptions_user_idx ON subscriptions(user_id);
+CREATE INDEX IF NOT EXISTS subscriptions_status_idx ON subscriptions(status);
+
+CREATE TABLE IF NOT EXISTS payment_transactions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE RESTRICT,
+  subscription_id text REFERENCES subscriptions(id) ON DELETE SET NULL,
+  provider text NOT NULL,
+  currency_code text NOT NULL REFERENCES currencies(code) ON DELETE RESTRICT,
+  amount numeric(20,6) NOT NULL CHECK (amount >= 0),
+  status text NOT NULL DEFAULT 'pending',
+  idempotency_key text NOT NULL UNIQUE,
+  provider_reference text,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payment_transactions_user_idx ON payment_transactions(user_id);
+CREATE INDEX IF NOT EXISTS payment_transactions_status_idx ON payment_transactions(status);
+
+CREATE TABLE IF NOT EXISTS user_devices (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  device_key text NOT NULL,
+  device_name text,
+  platform text NOT NULL,
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT user_devices_user_key_uq UNIQUE (user_id, device_key)
+);
+CREATE INDEX IF NOT EXISTS user_devices_user_idx ON user_devices(user_id);
+
+CREATE TABLE IF NOT EXISTS cloud_documents (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  client_document_id text NOT NULL,
+  encrypted_payload text NOT NULL,
+  encryption_version integer NOT NULL DEFAULT 1,
+  schema_version integer NOT NULL DEFAULT 1,
+  client_updated_at timestamptz NOT NULL,
+  server_updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,
+  CONSTRAINT cloud_documents_user_client_uq UNIQUE (user_id, client_document_id)
+);
+CREATE INDEX IF NOT EXISTS cloud_documents_user_idx ON cloud_documents(user_id);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id text PRIMARY KEY,
+  actor_user_id text REFERENCES "user"(id) ON DELETE SET NULL,
+  action text NOT NULL,
+  entity_type text,
+  entity_id text,
+  ip_address text,
+  user_agent text,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_logs_actor_idx ON audit_logs(actor_user_id);
+CREATE INDEX IF NOT EXISTS audit_logs_created_idx ON audit_logs(created_at);
+
+CREATE TABLE IF NOT EXISTS bulk_import_jobs (
+  id text PRIMARY KEY,
+  created_by text NOT NULL REFERENCES "user"(id) ON DELETE RESTRICT,
+  file_name text NOT NULL,
+  status text NOT NULL DEFAULT 'queued',
+  total_rows integer NOT NULL DEFAULT 0,
+  created_count integer NOT NULL DEFAULT 0,
+  skipped_count integer NOT NULL DEFAULT 0,
+  failed_count integer NOT NULL DEFAULT 0,
+  report jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  updated_by text REFERENCES "user"(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS daap_schema_migrations (
+  id text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO currencies (code, name, symbol, kind, decimal_places) VALUES
+  ('IRR', 'ریال ایران', 'ریال', 'fiat', 0),
+  ('IRT', 'تومان', 'تومان', 'fiat', 0),
+  ('USD', 'US Dollar', '$', 'fiat', 2),
+  ('EUR', 'Euro', '€', 'fiat', 2),
+  ('GBP', 'Pound Sterling', '£', 'fiat', 2),
+  ('AED', 'UAE Dirham', 'د.إ', 'fiat', 2),
+  ('TRY', 'Turkish Lira', '₺', 'fiat', 2),
+  ('CAD', 'Canadian Dollar', 'C$', 'fiat', 2),
+  ('AUD', 'Australian Dollar', 'A$', 'fiat', 2),
+  ('USDT', 'Tether USD', 'USDT', 'crypto', 6)
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO subscription_plans (id, code, tier, title, duration_months, duration_days, trial_days, features, is_negotiable, sort_order)
+VALUES
+  ('plan-free-5d', 'free-5d', 'free', 'رایگان · ۵ روز', NULL, 5, 5, '["امکانات کامل شخصی در دوره آزمایشی"]'::jsonb, false, 1),
+  ('plan-personal-1m', 'personal-1m', 'personal', 'شخصی · ۱ ماهه', 1, NULL, 0, '["امکانات کامل شخصی"]'::jsonb, false, 10),
+  ('plan-personal-3m', 'personal-3m', 'personal', 'شخصی · ۳ ماهه', 3, NULL, 0, '["امکانات کامل شخصی"]'::jsonb, false, 11),
+  ('plan-personal-6m', 'personal-6m', 'personal', 'شخصی · ۶ ماهه', 6, NULL, 0, '["امکانات کامل شخصی"]'::jsonb, false, 12),
+  ('plan-personal-9m', 'personal-9m', 'personal', 'شخصی · ۹ ماهه', 9, NULL, 0, '["امکانات کامل شخصی"]'::jsonb, false, 13),
+  ('plan-personal-12m', 'personal-12m', 'personal', 'شخصی · یک‌ساله', 12, NULL, 0, '["امکانات کامل شخصی"]'::jsonb, false, 14),
+  ('plan-pro-1m', 'professional-1m', 'professional', 'حرفه‌ای · ۱ ماهه', 1, NULL, 0, '["فضای ابری و امکانات پیشرفته"]'::jsonb, false, 20),
+  ('plan-pro-3m', 'professional-3m', 'professional', 'حرفه‌ای · ۳ ماهه', 3, NULL, 0, '["فضای ابری و امکانات پیشرفته"]'::jsonb, false, 21),
+  ('plan-pro-6m', 'professional-6m', 'professional', 'حرفه‌ای · ۶ ماهه', 6, NULL, 0, '["فضای ابری و امکانات پیشرفته"]'::jsonb, false, 22),
+  ('plan-pro-9m', 'professional-9m', 'professional', 'حرفه‌ای · ۹ ماهه', 9, NULL, 0, '["فضای ابری و امکانات پیشرفته"]'::jsonb, false, 23),
+  ('plan-pro-12m', 'professional-12m', 'professional', 'حرفه‌ای · یک‌ساله', 12, NULL, 0, '["فضای ابری و امکانات پیشرفته"]'::jsonb, false, 24),
+  ('plan-org-1m', 'organization-1m', 'organization', 'سازمانی · ۱ ماهه', 1, NULL, 0, '["چند کاربر و مدیریت سازمان"]'::jsonb, true, 30),
+  ('plan-org-3m', 'organization-3m', 'organization', 'سازمانی · ۳ ماهه', 3, NULL, 0, '["چند کاربر و مدیریت سازمان"]'::jsonb, true, 31),
+  ('plan-org-6m', 'organization-6m', 'organization', 'سازمانی · ۶ ماهه', 6, NULL, 0, '["چند کاربر و مدیریت سازمان"]'::jsonb, true, 32),
+  ('plan-org-9m', 'organization-9m', 'organization', 'سازمانی · ۹ ماهه', 9, NULL, 0, '["چند کاربر و مدیریت سازمان"]'::jsonb, true, 33),
+  ('plan-org-12m', 'organization-12m', 'organization', 'سازمانی · یک‌ساله', 12, NULL, 0, '["چند کاربر و مدیریت سازمان"]'::jsonb, true, 34)
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO plan_prices (id, plan_id, currency_code, amount, enabled)
+VALUES
+  ('price-free-irr', 'plan-free-5d', 'IRR', 0, true),
+  ('price-personal-1m-irr', 'plan-personal-1m', 'IRR', 1000000, true),
+  ('price-personal-3m-irr', 'plan-personal-3m', 'IRR', 2800000, true),
+  ('price-personal-6m-irr', 'plan-personal-6m', 'IRR', 5400000, true),
+  ('price-personal-9m-irr', 'plan-personal-9m', 'IRR', 8000000, true),
+  ('price-personal-12m-irr', 'plan-personal-12m', 'IRR', 10000000, true),
+  ('price-pro-1m-irr', 'plan-pro-1m', 'IRR', 2000000, true),
+  ('price-pro-3m-irr', 'plan-pro-3m', 'IRR', 5600000, true),
+  ('price-pro-6m-irr', 'plan-pro-6m', 'IRR', 10800000, true),
+  ('price-pro-9m-irr', 'plan-pro-9m', 'IRR', 16000000, true),
+  ('price-pro-12m-irr', 'plan-pro-12m', 'IRR', 20000000, true)
+ON CONFLICT (plan_id, currency_code) DO NOTHING;
+
+INSERT INTO system_settings (key, value)
+VALUES
+  ('domestic_display_currency', '"IRR"'::jsonb),
+  ('default_trial_days', '5'::jsonb),
+  ('cloud_sync_enabled', 'false'::jsonb),
+  ('bulk_user_import_enabled', 'false'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO daap_schema_migrations (id) VALUES ('0001_daap_core') ON CONFLICT (id) DO NOTHING;
+
+
+==========================================================================================
+FILE: scripts/migrate.mjs
+==========================================================================================
+SIZE: 1808 bytes
+SHA256: 3598F8ED10BB02F0539D48145D6617B99593D13648F9DCFED1EDA8ACCE2D44AF
+UTF8_BOM: False
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import dotenv from 'dotenv';
+import pg from 'pg';
+
+// Load local secrets without creating or overwriting .env.local.
+dotenv.config({ path: '.env.local' });
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error('DATABASE_URL در .env.local تنظیم نشده است. ابتدا PostgreSQL ابری را ایجاد و مقدار اتصال را وارد کنید.');
+  process.exit(1);
+}
+const ssl = (process.env.DATABASE_SSL || 'require').toLowerCase() === 'disable'
+  ? false
+  : { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' };
+const pool = new pg.Pool({ connectionString, ssl, max: 1, connectionTimeoutMillis: 10000 });
+let client;
+try {
+  client = await pool.connect();
+  const sqlPath = path.resolve('migrations/0001_daap_core.sql');
+  const sql = await fs.readFile(sqlPath, 'utf8');
+  await client.query('BEGIN');
+  await client.query(sql);
+  await client.query('COMMIT');
+  console.log('مهاجرت پایگاه داده DAAP با موفقیت اجرا شد.');
+  console.log('جداول هویت، سازمان، ارز، طرح، اشتراک، پرداخت، دستگاه، سند رمز‌شده و گزارش امنیتی آماده شدند.');
+  console.log('طرح‌ها و قیمت‌های اولیه ریالی نیز ثبت شدند؛ قیمت‌های ارزی هنوز باید توسط مدیریت تعیین شوند.');
+} catch (error) {
+  if (client) await client.query('ROLLBACK').catch(() => undefined);
+  console.error('مهاجرت انجام نشد:', error instanceof Error ? error.message : 'خطای ناشناخته');
+  process.exitCode = 1;
+} finally {
+  client?.release();
+  await pool.end();
+}
+
+
+==========================================================================================
+FILE: scripts/promote-admin.mjs
+==========================================================================================
+SIZE: 3065 bytes
+SHA256: 06DED469506F9AA20B3A1F5FEDE0CB0C97B874FA5F82B2FE24F8B59F0716C83D
+UTF8_BOM: False
+import process from 'node:process';
+import { randomUUID } from 'node:crypto';
+import dotenv from 'dotenv';
+import pg from 'pg';
+
+dotenv.config({ path: '.env.local' });
+
+const email = process.argv[2]?.trim().toLowerCase();
+if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  console.error('Usage: npm run admin:promote -- admin@example.com');
+  process.exit(1);
+}
+
+if (process.env.DAAP_ALLOW_ADMIN_BOOTSTRAP !== 'true') {
+  console.error('Bootstrap blocked. Set DAAP_ALLOW_ADMIN_BOOTSTRAP=true locally for this one-time operation.');
+  process.exit(1);
+}
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not configured in .env.local.');
+  process.exit(1);
+}
+
+const ssl = (process.env.DATABASE_SSL || 'require').toLowerCase() === 'disable'
+  ? false
+  : { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' };
+
+const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl,
+  max: 1,
+  connectionTimeoutMillis: 10000,
+});
+
+const client = await pool.connect();
+let transactionOpen = false;
+
+try {
+  await client.query('BEGIN');
+  transactionOpen = true;
+
+  // Serialize bootstrap attempts, including attempts from separate processes.
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('daap-admin-bootstrap-v1'))");
+
+  const existingAdmin = await client.query(
+    `SELECT id FROM "user"
+     WHERE role = 'admin'
+        OR role LIKE 'admin,%'
+        OR role LIKE '%,admin,%'
+        OR role LIKE '%,admin'
+     LIMIT 1`,
+  );
+  if (existingAdmin.rowCount > 0) {
+    throw new Error('ADMIN_ALREADY_EXISTS: bootstrap is one-time only.');
+  }
+
+  const target = await client.query(
+    `SELECT id, email, email_verified, banned
+     FROM "user"
+     WHERE lower(email) = $1
+     FOR UPDATE`,
+    [email],
+  );
+
+  if (target.rowCount !== 1) {
+    throw new Error('TARGET_ACCOUNT_NOT_FOUND_OR_NOT_UNIQUE');
+  }
+  if (target.rows[0].email_verified !== true) {
+    throw new Error('TARGET_EMAIL_NOT_VERIFIED');
+  }
+  if (target.rows[0].banned === true) {
+    throw new Error('TARGET_ACCOUNT_IS_BANNED');
+  }
+
+  const userId = target.rows[0].id;
+  await client.query(
+    `UPDATE "user" SET role = 'admin', updated_at = now() WHERE id = $1`,
+    [userId],
+  );
+
+  await client.query(
+    `INSERT INTO audit_logs
+       (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
+     VALUES ($1, NULL, $2, $3, $4, $5::jsonb, now())`,
+    [
+      randomUUID(),
+      'admin.bootstrap',
+      'user',
+      userId,
+      JSON.stringify({ method: 'one_time_cli_bootstrap', email }),
+    ],
+  );
+
+  await client.query('COMMIT');
+  transactionOpen = false;
+  console.log('Initial administrator successfully created. Disable DAAP_ALLOW_ADMIN_BOOTSTRAP immediately.');
+} catch (error) {
+  if (transactionOpen) {
+    try { await client.query('ROLLBACK'); } catch { /* preserve original failure */ }
+  }
+  console.error('Administrator bootstrap failed:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
+  process.exitCode = 1;
+} finally {
+  client.release();
+  await pool.end();
+}
+
+==========================================================================================
+FILE: lib/server/auth.ts
+==========================================================================================
+SIZE: 5112 bytes
+SHA256: F6FFBE338F0724104FBFDC93FD69634269EB8C5E9F38AC8352D36E2FB07E3502
+UTF8_BOM: False
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from '@better-auth/drizzle-adapter';
+import { admin, phoneNumber } from 'better-auth/plugins';
+import { getDb, isDatabaseConfigured } from './db';
+import { authSchema } from './schema';
+
+function requiredSecret(): string {
+  const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new Error('DAAP_AUTH_SECRET_MISSING_OR_WEAK');
+  return secret;
+}
+
+function appBaseUrl(): string {
+  const configured = process.env.BETTER_AUTH_URL?.trim();
+  if (configured) return configured.replace(/\/$/, '');
+  if (process.env.NODE_ENV !== 'production') return 'http://localhost:3000';
+  throw new Error('DAAP_AUTH_BASE_URL_MISSING');
+}
+
+function origins(): string[] {
+  const base = appBaseUrl();
+  const extra = (process.env.BETTER_AUTH_TRUSTED_ORIGINS || '')
+    .split(',').map((value) => value.trim()).filter(Boolean);
+  return Array.from(new Set([base, ...extra]));
+}
+
+async function deliverWebhook(
+  urlValue: string | undefined,
+  tokenValue: string | undefined,
+  payload: Record<string, unknown>,
+  label: string,
+): Promise<void> {
+  const url = urlValue?.trim();
+  const token = tokenValue?.trim();
+  if (!url || !token) throw new Error('DAAP_' + label + '_PROVIDER_NOT_CONFIGURED');
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10_000),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('DAAP_' + label + '_PROVIDER_FAILED_' + response.status);
+}
+
+export function isCloudAuthConfigured(): boolean {
+  const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
+  const hasBaseUrl = Boolean(process.env.BETTER_AUTH_URL?.trim()) || process.env.NODE_ENV !== 'production';
+  return isDatabaseConfigured() && Boolean(secret && secret.length >= 32) && hasBaseUrl;
+}
+
+// Keep the exact inferred Better Auth configuration type. Using ReturnType<typeof betterAuth>
+// widens the generic options and creates an incompatible DBAdapter type.
+function createAuthInstance() {
+  const secret = requiredSecret();
+  const baseURL = appBaseUrl();
+
+  return betterAuth({
+    appName: 'DAAP',
+    baseURL,
+    basePath: '/api/auth',
+    secret,
+    trustedOrigins: origins(),
+    database: drizzleAdapter(getDb(), { provider: 'pg', schema: authSchema }),
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
+        ...coreFields,
+        ...additionalFields,
+        role: 'user',
+        banned: false,
+        banReason: null,
+        banExpires: null,
+        id,
+      }),
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: 60 * 60,
+      sendVerificationEmail: async ({ user: targetUser, url }) => {
+        await deliverWebhook(
+          process.env.DAAP_EMAIL_WEBHOOK_URL,
+          process.env.DAAP_EMAIL_WEBHOOK_TOKEN,
+          { to: targetUser.email, subject: 'تأیید حساب DAAP', text: 'برای تأیید حساب خود این نشانی امن را باز کنید: ' + url },
+          'EMAIL',
+        );
+      },
+    },
+    plugins: [
+      admin({ defaultRole: 'user', adminRoles: ['admin'] }),
+      phoneNumber({
+        otpLength: 6,
+        expiresIn: 300,
+        allowedAttempts: 3,
+        requireVerification: true,
+        signUpOnVerification: {
+          getTempEmail: (phone) => 'phone-' + phone.replace(/\D/g, '') + '@phone.daap.invalid',
+          getTempName: (phone) => 'کاربر ' + phone.slice(-4),
+        },
+        sendOTP: async ({ phoneNumber: phone, code }) => {
+          const sender = process.env.DAAP_SMS_SENDER || 'DAAP';
+          await deliverWebhook(
+            process.env.DAAP_SMS_WEBHOOK_URL,
+            process.env.DAAP_SMS_WEBHOOK_TOKEN,
+            { to: phone, sender, template: process.env.DAAP_SMS_TEMPLATE || 'daap-login', code, app: 'DAAP' },
+            'SMS',
+          );
+        },
+      }),
+    ],
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      freshAge: 60 * 5,
+    },
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 30,
+      customRules: {
+        '/sign-in/email': { window: 60, max: 5 },
+        '/sign-up/email': { window: 60, max: 3 },
+        '/phone-number/send-otp': { window: 60, max: 3 },
+        '/phone-number/verify': { window: 60, max: 5 },
+      },
+    },
+    advanced: {
+      useSecureCookies: process.env.NODE_ENV === 'production',
+      cookiePrefix: 'daap',
+      database: { joins: false, validateSchema: true },
+    },
+  });
+}
+
+type AuthInstance = ReturnType<typeof createAuthInstance>;
+let authInstance: AuthInstance | undefined;
+
+export function getAuth(): AuthInstance {
+  if (authInstance) return authInstance;
+  if (!isDatabaseConfigured()) throw new Error('DAAP_DATABASE_NOT_CONFIGURED');
+  authInstance = createAuthInstance();
+  return authInstance;
+}
+
+
