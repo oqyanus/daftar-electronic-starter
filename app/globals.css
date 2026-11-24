@@ -1964,3 +1964,33 @@ body::before {
   .vault-transfer-modal { padding: 16px; }
   .vault-transfer-section { padding: 11px; }
 }
+
+
+/* Phase 8 — primary encrypted-vault controls and fail-closed unlock gate. */
+.vault-transfer-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 11px;
+  border: 1px solid rgba(231,190,103,.28);
+  border-radius: 10px;
+  background: rgba(178,126,38,.1);
+  color: #f1e3c5;
+  font-size: 10px;
+  line-height: 1.9;
+}
+.vault-transfer-confirm input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: #dcb45f;
+}
+.vault-transfer-confirm span { flex: 1; }
+.vault-unlock-card { position: relative; z-index: 1; }
+.vault-gate-warning {
+  border-color: rgba(230,173,77,.36);
+  background: rgba(160,106,28,.12);
+  color: #f3dfb7;
+}
+.vault-gate-warning svg { flex: 0 0 auto; color: #e8bd6d; }
