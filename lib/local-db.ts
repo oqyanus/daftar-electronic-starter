@@ -1,18 +1,36 @@
 import { openDB, type DBSchema } from 'idb';
+import type { EncryptedLocalRecord, LocalRecordContext, WrappedLocalVaultKey } from './local-crypto';
 import type { FormulaEntry, ImportableLocalDocument, LocalDocument, Notebook, NotebookPage, TrashRecord } from './types';
 import { getUserPreferences, saveUserPreferences } from './preferences';
 import { isNotebookPageStyle } from './page-styles';
 
-interface DaftarDB extends DBSchema {
+export type LocalVaultMetadata = {
+  id: 'default';
+  version: 1;
+  envelope: WrappedLocalVaultKey;
+  createdAt: string;
+};
+
+export type LocalVaultStoredRecord = {
+  id: string;
+  store: LocalRecordContext['store'];
+  recordId: string;
+  envelope: EncryptedLocalRecord;
+  updatedAt: string;
+};
+
+export interface DaftarDB extends DBSchema {
   notebooks: { key: string; value: Notebook; indexes: { 'by-updated': string } };
   pages: { key: string; value: NotebookPage; indexes: { 'by-notebook': string; 'by-updated': string } };
   trash: { key: string; value: TrashRecord; indexes: { 'by-deleted': string } };
   formulas: { key: string; value: FormulaEntry; indexes: { 'by-updated': string; 'by-domain': string } };
+  vaultMeta: { key: string; value: LocalVaultMetadata };
+  vaultRecords: { key: string; value: LocalVaultStoredRecord; indexes: { 'by-store': LocalRecordContext['store']; 'by-updated': string } };
 }
 
 // Keep the database name unchanged so existing v0.1 notebooks are retained.
 const DB_NAME = 'daftar-electronic-local';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export async function getLocalDB() {
   if (typeof window === 'undefined') throw new Error('Local database is available only in the browser.');
@@ -33,6 +51,18 @@ export async function getLocalDB() {
         const formulas = db.createObjectStore('formulas', { keyPath: 'id' });
         formulas.createIndex('by-updated', 'updatedAt');
         formulas.createIndex('by-domain', 'domain');
+      }
+      // Version 4 adds isolated encrypted-vault stores. Existing plaintext stores
+      // are deliberately left untouched; no records are copied, rewritten or deleted.
+      if (oldVersion < 4) {
+        if (!db.objectStoreNames.contains('vaultMeta')) {
+          db.createObjectStore('vaultMeta', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('vaultRecords')) {
+          const vaultRecords = db.createObjectStore('vaultRecords', { keyPath: 'id' });
+          vaultRecords.createIndex('by-store', 'store');
+          vaultRecords.createIndex('by-updated', 'updatedAt');
+        }
       }
     },
   });
