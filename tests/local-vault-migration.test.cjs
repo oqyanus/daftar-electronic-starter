@@ -11,6 +11,7 @@ const DATABASE_NAME = 'daftar-electronic-local';
 const { getLocalDB } = require('../.test-build/local-db.js');
 const {
   copyLegacyStoresToEncryptedVault,
+  getLocalVaultCopyStatus,
 } = require('../.test-build/local-vault-migration.js');
 const {
   getLocalVaultRecord,
@@ -63,6 +64,7 @@ test('legacy local records are copied, encrypted, verified, and never deleted or
   try {
     await deleteDB(DATABASE_NAME);
     db = await getLocalDB();
+    assert.deepEqual(await getLocalVaultCopyStatus(), { configured: false, receipt: null });
     await db.put('notebooks', notebook);
     await db.put('pages', page);
     await db.put('trash', trash);
@@ -70,8 +72,16 @@ test('legacy local records are copied, encrypted, verified, and never deleted or
     db.close();
     db = undefined;
 
-    const receipt = await copyLegacyStoresToEncryptedVault('correct horse battery', 1);
+    const progressEvents = [];
+    const receipt = await copyLegacyStoresToEncryptedVault('correct horse battery', 1, (progress) => progressEvents.push(progress));
     assert.equal(receipt.status, 'verified');
+    assert.ok(progressEvents.some((progress) => progress.phase === 'copying'));
+    assert.ok(progressEvents.some((progress) => progress.phase === 'verifying'));
+    assert.equal(progressEvents.at(-1).completed, 4);
+    assert.equal(progressEvents.at(-1).total, 4);
+    const copyStatus = await getLocalVaultCopyStatus();
+    assert.equal(copyStatus.configured, true);
+    assert.equal(copyStatus.receipt.status, 'verified');
     assert.deepEqual(receipt.recordCounts, { notebooks: 1, pages: 1, trash: 1, formulas: 1 });
     assert.equal(receipt.sourceDatabaseVersion, 4);
     assert.ok(receipt.completedAt);
