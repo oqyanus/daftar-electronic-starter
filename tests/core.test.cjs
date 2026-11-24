@@ -300,3 +300,25 @@ test('opening a notebook uses one cancellable page load and preserves a requeste
   assert.match(loader, /if \(cancelled\) return/);
   assert.match(loader, /const preferredPageId = preferredPageIdRef\.current/);
 });
+
+
+test('interactive local account and admin panels are development-only and isolated from notebook storage', () => {
+  const panel = fs.readFileSync(path.join(__dirname, '../components/InteractiveLocalPanel.tsx'), 'utf8');
+  const accountLayout = fs.readFileSync(path.join(__dirname, '../app/account/layout.tsx'), 'utf8');
+  const adminLayout = fs.readFileSync(path.join(__dirname, '../app/admin/layout.tsx'), 'utf8');
+  assert.match(panel, /daap-local-panel-demo-v1/);
+  assert.match(panel, /localStorage\.setItem/);
+  assert.match(panel, /مدیریت کاربران آزمایشی/);
+  assert.match(panel, /طرح‌ها/);
+  assert.match(panel, /درخواست اشتراک/);
+  assert.match(panel, /گزارش فعالیت/);
+  assert.match(panel, /درگاه پرداخت متصل نیست/);
+  assert.match(panel, /همگام‌سازی ابری/);
+  assert.match(panel, /فقط در همین مرورگر ذخیره می‌شود/);
+  assert.match(accountLayout, /devPanelEnabled\(\)/);
+  assert.match(accountLayout, /InteractiveLocalPanel panel="account"/);
+  assert.match(adminLayout, /devPanelEnabled\(\)/);
+  assert.match(adminLayout, /InteractiveLocalPanel panel="admin"/);
+  assert.doesNotMatch(panel, /daftar-electronic-local/);
+  assert.doesNotMatch(panel, /indexedDB\.deleteDatabase/);
+});
