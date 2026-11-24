@@ -64,7 +64,7 @@ test('legacy local records are copied, encrypted, verified, and never deleted or
   try {
     await deleteDB(DATABASE_NAME);
     db = await getLocalDB();
-    assert.deepEqual(await getLocalVaultCopyStatus(), { configured: false, receipt: null });
+    assert.deepEqual(await getLocalVaultCopyStatus(), { configured: false, receipt: null, primaryMode: 'legacy' });
     await db.put('notebooks', notebook);
     await db.put('pages', page);
     await db.put('trash', trash);
