@@ -1907,3 +1907,60 @@ body::before {
 .daap-interactive-note{color:#a9bfd7;font-size:9px;line-height:1.9}
 .daap-interactive-link{display:inline-flex;align-items:center;gap:7px;margin-top:10px;color:#f0d48e;text-decoration:none;font-size:11px}
 @media(max-width:760px){.daap-interactive-two{grid-template-columns:1fr}.daap-interactive-form,.daap-interactive-form-grid{grid-template-columns:1fr}.daap-interactive-form .wide{grid-column:auto}.daap-interactive-actions{align-items:flex-end;flex-direction:column}}
+
+
+/* Phase 7 — encrypted archive transfer controls. */
+.vault-transfer-modal {
+  width: min(100%, 680px);
+}
+.vault-transfer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(132,178,224,.22);
+  border-radius: 13px;
+  background: rgba(7,25,54,.38);
+}
+.vault-transfer-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f2d58f;
+  font-size: 12px;
+}
+.vault-transfer-heading svg { color: #f0c976; flex: 0 0 auto; }
+.vault-transfer-section>p {
+  margin: 0;
+  color: #c1d0e2;
+  font-size: 10px;
+  line-height: 2;
+}
+.vault-transfer-section .vault-copy-field input[type="file"] {
+  direction: rtl;
+  text-align: right;
+  font-size: 10px;
+}
+.vault-transfer-caution {
+  border-color: rgba(231,190,103,.3);
+  background: rgba(178,126,38,.12);
+  color: #f5e4be;
+}
+.vault-transfer-caution svg { color: #f0ca79; }
+.vault-transfer-divider {
+  height: 1px;
+  margin: 16px 0 4px;
+  background: rgba(151,180,212,.2);
+}
+.vault-transfer-modal>.modal-actions {
+  margin-top: 14px;
+}
+.vault-transfer-modal button:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
+@media(max-width:560px) {
+  .vault-transfer-modal { padding: 16px; }
+  .vault-transfer-section { padding: 11px; }
+}
