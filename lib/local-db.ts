@@ -86,9 +86,6 @@ export async function getLocalDB() {
 }
 
 
-type VaultWrite = { store: LocalRecordContext['store']; value: { id: string } };
-type VaultDelete = LocalRecordContext;
-
 function vaultRecordId(store: LocalRecordContext['store'], id: string): string {
   return JSON.stringify([store, id]);
 }
@@ -96,6 +93,9 @@ function vaultRecordId(store: LocalRecordContext['store'], id: string): string {
 async function getEncryptedPrimaryKey(db: Awaited<ReturnType<typeof getLocalDB>>): Promise<CryptoKey | null> {
   const metadata = await db.get('vaultMeta', 'default');
   const mode = metadata?.primaryStorage?.mode;
+  if (metadata?.primaryStorage && mode !== 'activating' && mode !== 'encrypted-v1') {
+    throw new Error('وضعیت منبع اصلی صندوق رمز‌شده معتبر نیست؛ برای جلوگیری از خواندن نسخه اشتباه، عملیات متوقف شد.');
+  }
   if (mode === 'activating') {
     throw new Error('انتقال ذخیره‌سازی رمز‌شده هنوز کامل نشده است. صفحه را تازه‌سازی کنید یا از صفحه بازیابی، حالت قبلی را برگردانید.');
   }
