@@ -86,6 +86,8 @@ export async function getLocalDB() {
 }
 
 
+type VaultRecordValue = Notebook | NotebookPage | TrashRecord | FormulaEntry;
+
 function vaultRecordId(store: LocalRecordContext['store'], id: string): string {
   return JSON.stringify([store, id]);
 }
@@ -136,7 +138,7 @@ async function readEncryptedRecord<T>(
 async function applyEncryptedChanges(
   db: Awaited<ReturnType<typeof getLocalDB>>,
   key: CryptoKey,
-  writes: Array<{ store: LocalRecordContext['store']; value: { id: string } }>,
+  writes: Array<{ store: LocalRecordContext['store']; value: VaultRecordValue }>,
   deletes: LocalRecordContext[] = [],
 ): Promise<void> {
   const ids = [...writes.map((item) => vaultRecordId(item.store, item.value.id)), ...deletes.map((item) => vaultRecordId(item.store, item.id))];
@@ -203,7 +205,7 @@ export async function savePage(page: NotebookPage) {
   const key = await getEncryptedPrimaryKey(db);
   if (key) {
     const notebook = await readEncryptedRecord<Notebook>(db, 'notebooks', page.notebookId, key);
-    const writes: Array<{ store: LocalRecordContext['store']; value: { id: string } }> = [{ store: 'pages', value: page }];
+    const writes: Array<{ store: LocalRecordContext['store']; value: VaultRecordValue }> = [{ store: 'pages', value: page }];
     if (notebook) writes.push({ store: 'notebooks', value: { ...notebook, updatedAt: page.updatedAt, lastPageId: page.id } });
     await applyEncryptedChanges(db, key, writes);
     return;
