@@ -41,7 +41,26 @@ const {
 
 test('encrypted primary mode routes all notebook CRUD through ciphertext and locks reads when session is locked', async () => {
   const previousWindow = global.window;
-  global.window = globalThis;
+  const previousDocument = global.document;
+  const listeners = new Map();
+  let nextTimerId = 1;
+  global.window = {
+    addEventListener: (name, fn) => {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name).add(fn);
+    },
+    removeEventListener: (name, fn) => listeners.get(name)?.delete(fn),
+    dispatchEvent: (event) => {
+      for (const listener of listeners.get(event.type) ?? []) listener(event);
+    },
+    setTimeout: () => nextTimerId++,
+    clearTimeout: () => {},
+  };
+  global.document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
   let db;
 
   const notebook = {
@@ -220,5 +239,7 @@ test('encrypted primary mode routes all notebook CRUD through ciphertext and loc
     await deleteDB(DATABASE_NAME);
     if (previousWindow === undefined) delete global.window;
     else global.window = previousWindow;
+    if (previousDocument === undefined) delete global.document;
+    else global.document = previousDocument;
   }
 });
