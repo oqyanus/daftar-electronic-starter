@@ -236,7 +236,6 @@ test('encrypted primary mode routes all notebook CRUD through ciphertext and loc
   } finally {
     db?.close();
     lockLocalVaultSession();
-    await deleteDB(DATABASE_NAME);
     if (previousWindow === undefined) delete global.window;
     else global.window = previousWindow;
     if (previousDocument === undefined) delete global.document;
