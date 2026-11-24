@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { BookOpen, KeyRound, LockKeyhole, LogIn, UserRoundPlus, ShieldCheck } from 'lucide-react';
+import { lockLocalVaultSession } from '@/lib/local-vault-session';
 
 const AUTH_KEY = 'daftar-electronic-local-user-v1';
 const SESSION_KEY = 'daftar-electronic-local-session-v1';
@@ -59,6 +60,7 @@ export default function LocalAuthGate({ children }: { children: ReactNode }) {
     const session = window.sessionStorage.getItem(SESSION_KEY);
     setScreen(saved && session === saved.normalizedUsername ? 'authenticated' : saved ? 'login' : 'register');
     const logout = () => {
+      lockLocalVaultSession();
       window.sessionStorage.removeItem(SESSION_KEY);
       setPassword('');
       setScreen('login');

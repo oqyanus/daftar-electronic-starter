@@ -1,5 +1,6 @@
 import { openDB, type DBSchema } from 'idb';
-import type { EncryptedLocalRecord, LocalRecordContext, WrappedLocalVaultKey } from './local-crypto';
+import { decryptLocalRecord, encryptLocalRecord, type EncryptedLocalRecord, type LocalRecordContext, type WrappedLocalVaultKey } from './local-crypto';
+import { getLocalVaultSessionKey } from './local-vault-session';
 import type { FormulaEntry, ImportableLocalDocument, LocalDocument, Notebook, NotebookPage, TrashRecord } from './types';
 import { getUserPreferences, saveUserPreferences } from './preferences';
 import { isNotebookPageStyle } from './page-styles';
@@ -18,6 +19,13 @@ export type LocalVaultMetadata = {
   envelope: WrappedLocalVaultKey;
   createdAt: string;
   migration?: LocalVaultMigrationReceipt;
+  /** Primary source mode. Legacy stores remain as a non-updated recovery snapshot until explicitly retired. */
+  primaryStorage?: {
+    mode: 'activating' | 'encrypted-v1';
+    startedAt: string;
+    activatedAt?: string;
+    sourceDatabaseVersion?: number;
+  };
 };
 
 export type LocalVaultStoredRecord = {
@@ -77,23 +85,114 @@ export async function getLocalDB() {
   });
 }
 
+
+type VaultRecordValue = Notebook | NotebookPage | TrashRecord | FormulaEntry;
+
+function vaultRecordId(store: LocalRecordContext['store'], id: string): string {
+  return JSON.stringify([store, id]);
+}
+
+async function getEncryptedPrimaryKey(db: Awaited<ReturnType<typeof getLocalDB>>): Promise<CryptoKey | null> {
+  const metadata = await db.get('vaultMeta', 'default');
+  const mode = metadata?.primaryStorage?.mode;
+  if (metadata?.primaryStorage && mode !== 'activating' && mode !== 'encrypted-v1') {
+    throw new Error('وضعیت منبع اصلی صندوق رمز‌شده معتبر نیست؛ برای جلوگیری از خواندن نسخه اشتباه، عملیات متوقف شد.');
+  }
+  if (mode === 'activating') {
+    throw new Error('انتقال ذخیره‌سازی رمز‌شده هنوز کامل نشده است. صفحه را تازه‌سازی کنید یا از صفحه بازیابی، حالت قبلی را برگردانید.');
+  }
+  if (mode !== 'encrypted-v1') return null;
+  const key = getLocalVaultSessionKey();
+  if (!key) throw new Error('صندوق رمز‌شده قفل است؛ برای ادامه، عبارت بازیابی صندوق را وارد کنید.');
+  return key;
+}
+
+async function readEncryptedStore<T>(
+  db: Awaited<ReturnType<typeof getLocalDB>>,
+  store: LocalRecordContext['store'],
+  key: CryptoKey,
+): Promise<T[]> {
+  const entries = await db.getAllFromIndex('vaultRecords', 'by-store', store);
+  return Promise.all(entries.map((entry) => {
+    if (entry.store !== store || typeof entry.recordId !== 'string' || entry.recordId.length === 0 || entry.id !== vaultRecordId(store, entry.recordId) || !entry.envelope) {
+      throw new Error('ساختار یکی از رکوردهای صندوق رمز‌شده معتبر نیست.');
+    }
+    return decryptLocalRecord<T>(entry.envelope, key, { store, id: entry.recordId });
+  }));
+}
+
+async function readEncryptedRecord<T>(
+  db: Awaited<ReturnType<typeof getLocalDB>>,
+  store: LocalRecordContext['store'],
+  id: string,
+  key: CryptoKey,
+): Promise<T | null> {
+  const entry = await db.get('vaultRecords', vaultRecordId(store, id));
+  if (!entry) return null;
+  if (entry.store !== store || entry.recordId !== id || !entry.envelope) {
+    throw new Error('شناسه و فراداده رکورد صندوق با هم مطابقت ندارند.');
+  }
+  return decryptLocalRecord<T>(entry.envelope, key, { store, id });
+}
+
+async function applyEncryptedChanges(
+  db: Awaited<ReturnType<typeof getLocalDB>>,
+  key: CryptoKey,
+  writes: Array<{ store: LocalRecordContext['store']; value: VaultRecordValue }>,
+  deletes: LocalRecordContext[] = [],
+): Promise<void> {
+  const ids = [...writes.map((item) => vaultRecordId(item.store, item.value.id)), ...deletes.map((item) => vaultRecordId(item.store, item.id))];
+  if (ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+    throw new Error('عملیات ذخیره‌سازی رمز‌شده دارای شناسه تکراری یا نامعتبر است.');
+  }
+  const entries = await Promise.all(writes.map(async ({ store, value }) => ({
+    id: vaultRecordId(store, value.id),
+    store,
+    recordId: value.id,
+    envelope: await encryptLocalRecord(value, key, { store, id: value.id }),
+    updatedAt: new Date().toISOString(),
+  })));
+  const tx = db.transaction('vaultRecords', 'readwrite');
+  for (const item of deletes) tx.objectStore('vaultRecords').delete(vaultRecordId(item.store, item.id));
+  for (const entry of entries) tx.objectStore('vaultRecords').put(entry);
+  await tx.done;
+}
+
 export async function listNotebooks() {
   const db = await getLocalDB();
-  return (await db.getAll('notebooks')).filter((n) => !n.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const key = await getEncryptedPrimaryKey(db);
+  const records = key
+    ? await readEncryptedStore<Notebook>(db, 'notebooks', key)
+    : await db.getAll('notebooks');
+  return records.filter((n) => !n.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function listPages(notebookId: string) {
   const db = await getLocalDB();
-  return (await db.getAllFromIndex('pages', 'by-notebook', notebookId)).filter((p) => !p.deletedAt).sort((a, b) => a.pageNumber - b.pageNumber);
+  const key = await getEncryptedPrimaryKey(db);
+  const records = key
+    ? await readEncryptedStore<NotebookPage>(db, 'pages', key)
+    : await db.getAllFromIndex('pages', 'by-notebook', notebookId);
+  return records.filter((p) => p.notebookId === notebookId && !p.deletedAt).sort((a, b) => a.pageNumber - b.pageNumber);
 }
 
 export async function saveNotebook(notebook: Notebook) {
   const db = await getLocalDB();
-  await db.put('notebooks', notebook);
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) await applyEncryptedChanges(db, key, [{ store: 'notebooks', value: notebook }]);
+  else await db.put('notebooks', notebook);
 }
 
 export async function saveNotebookAndPages(notebook: Notebook, pages: NotebookPage[]) {
   const db = await getLocalDB();
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) {
+    await applyEncryptedChanges(db, key, [
+      { store: 'notebooks', value: notebook },
+      ...pages.map((page) => ({ store: 'pages' as const, value: page })),
+    ]);
+    return;
+  }
   const tx = db.transaction(['notebooks', 'pages'], 'readwrite');
   tx.objectStore('notebooks').put(notebook);
   const pageStore = tx.objectStore('pages');
@@ -103,6 +202,14 @@ export async function saveNotebookAndPages(notebook: Notebook, pages: NotebookPa
 
 export async function savePage(page: NotebookPage) {
   const db = await getLocalDB();
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) {
+    const notebook = await readEncryptedRecord<Notebook>(db, 'notebooks', page.notebookId, key);
+    const writes: Array<{ store: LocalRecordContext['store']; value: VaultRecordValue }> = [{ store: 'pages', value: page }];
+    if (notebook) writes.push({ store: 'notebooks', value: { ...notebook, updatedAt: page.updatedAt, lastPageId: page.id } });
+    await applyEncryptedChanges(db, key, writes);
+    return;
+  }
   const tx = db.transaction(['pages', 'notebooks'], 'readwrite');
   await tx.objectStore('pages').put(page);
   const notebook = await tx.objectStore('notebooks').get(page.notebookId);
@@ -116,6 +223,24 @@ export async function renameNotebook(notebook: Notebook) {
 
 export async function trashNotebook(notebookId: string) {
   const db = await getLocalDB();
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) {
+    const notebook = await readEncryptedRecord<Notebook>(db, 'notebooks', notebookId, key);
+    if (!notebook) return;
+    const pages = (await readEncryptedStore<NotebookPage>(db, 'pages', key))
+      .filter((page) => page.notebookId === notebookId && !page.deletedAt);
+    const deletedAt = new Date().toISOString();
+    const record: TrashRecord = {
+      id: `trash-notebook-${notebook.id}-${Date.now()}`,
+      kind: 'notebook', title: notebook.title, deletedAt,
+      payload: { notebook, pages },
+    };
+    await applyEncryptedChanges(db, key, [{ store: 'trash', value: record }], [
+      { store: 'notebooks', id: notebookId },
+      ...pages.map((page) => ({ store: 'pages' as const, id: page.id })),
+    ]);
+    return;
+  }
   const tx = db.transaction(['notebooks', 'pages', 'trash'], 'readwrite');
   const notebook = await tx.objectStore('notebooks').get(notebookId);
   if (!notebook) { await tx.done; return; }
@@ -134,6 +259,15 @@ export async function trashNotebook(notebookId: string) {
 
 export async function trashPage(pageId: string) {
   const db = await getLocalDB();
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) {
+    const page = await readEncryptedRecord<NotebookPage>(db, 'pages', pageId, key);
+    if (!page) return;
+    const deletedAt = new Date().toISOString();
+    const record: TrashRecord = { id: `trash-page-${page.id}-${Date.now()}`, kind: 'page', title: page.title, deletedAt, payload: page };
+    await applyEncryptedChanges(db, key, [{ store: 'trash', value: record }], [{ store: 'pages', id: pageId }]);
+    return;
+  }
   const tx = db.transaction(['pages', 'trash'], 'readwrite');
   const page = await tx.objectStore('pages').get(pageId);
   if (!page) { await tx.done; return; }
@@ -146,11 +280,33 @@ export async function trashPage(pageId: string) {
 
 export async function listTrash() {
   const db = await getLocalDB();
-  return (await db.getAll('trash')).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  const key = await getEncryptedPrimaryKey(db);
+  const records = key ? await readEncryptedStore<TrashRecord>(db, 'trash', key) : await db.getAll('trash');
+  return records.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }
 
 export async function restoreTrash(recordId: string) {
   const db = await getLocalDB();
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) {
+    const record = await readEncryptedRecord<TrashRecord>(db, 'trash', recordId, key);
+    if (!record) return;
+    const writes: Array<{ store: LocalRecordContext['store']; value: VaultRecordValue }> = [];
+    if (record.kind === 'notebook') {
+      const payload = record.payload as { notebook: Notebook; pages: NotebookPage[] };
+      writes.push({ store: 'notebooks', value: payload.notebook });
+      for (const page of payload.pages) writes.push({ store: 'pages', value: page });
+    } else {
+      const page = record.payload as NotebookPage;
+      const siblings = (await readEncryptedStore<NotebookPage>(db, 'pages', key)).filter((item) => item.notebookId === page.notebookId);
+      const restored = { ...page, pageNumber: siblings.length + 1, updatedAt: new Date().toISOString() };
+      writes.push({ store: 'pages', value: restored });
+      const notebook = await readEncryptedRecord<Notebook>(db, 'notebooks', page.notebookId, key);
+      if (notebook) writes.push({ store: 'notebooks', value: { ...notebook, updatedAt: restored.updatedAt, lastPageId: restored.id } });
+    }
+    await applyEncryptedChanges(db, key, writes, [{ store: 'trash', id: recordId }]);
+    return;
+  }
   const tx = db.transaction(['notebooks', 'pages', 'trash'], 'readwrite');
   const record = await tx.objectStore('trash').get(recordId);
   if (!record) { await tx.done; return; }
@@ -172,27 +328,42 @@ export async function restoreTrash(recordId: string) {
 
 export async function permanentlyDeleteTrash(recordId: string) {
   const db = await getLocalDB();
-  await db.delete('trash', recordId);
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) await applyEncryptedChanges(db, key, [], [{ store: 'trash', id: recordId }]);
+  else await db.delete('trash', recordId);
 }
 
 export async function listFormulas() {
   const db = await getLocalDB();
-  return (await db.getAll('formulas')).sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || b.updatedAt.localeCompare(a.updatedAt));
+  const key = await getEncryptedPrimaryKey(db);
+  const records = key ? await readEncryptedStore<FormulaEntry>(db, 'formulas', key) : await db.getAll('formulas');
+  return records.sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function saveFormula(formula: FormulaEntry) {
   const db = await getLocalDB();
-  await db.put('formulas', formula);
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) await applyEncryptedChanges(db, key, [{ store: 'formulas', value: formula }]);
+  else await db.put('formulas', formula);
 }
 
 export async function deleteFormula(formulaId: string) {
   const db = await getLocalDB();
-  await db.delete('formulas', formulaId);
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) await applyEncryptedChanges(db, key, [], [{ store: 'formulas', id: formulaId }]);
+  else await db.delete('formulas', formulaId);
 }
 
 export async function exportLocalDocument(): Promise<LocalDocument> {
   const db = await getLocalDB();
-  const [notebooks, pages, formulas] = await Promise.all([db.getAll('notebooks'), db.getAll('pages'), db.getAll('formulas')]);
+  const key = await getEncryptedPrimaryKey(db);
+  const [notebooks, pages, formulas] = key
+    ? await Promise.all([
+      readEncryptedStore<Notebook>(db, 'notebooks', key),
+      readEncryptedStore<NotebookPage>(db, 'pages', key),
+      readEncryptedStore<FormulaEntry>(db, 'formulas', key),
+    ])
+    : await Promise.all([db.getAll('notebooks'), db.getAll('pages'), db.getAll('formulas')]);
   return {
     format: 'daftar-electronic-backup', version: 4, exportedAt: new Date().toISOString(),
     preferences: getUserPreferences() ?? undefined,
@@ -243,6 +414,18 @@ export async function importLocalDocument(value: unknown) {
     if (!formula || typeof formula.id !== 'string' || typeof formula.title !== 'string' || !formula.title.trim() || !validDomains.includes(formula.domain) || typeof formula.expression !== 'string' || !formula.expression.trim() || formula.expression.length > 20000 || (formula.description !== undefined && typeof formula.description !== 'string')) throw new Error('یکی از فرمول‌های فایل پشتیبان نامعتبر است.');
   }
   const db = await getLocalDB();
+  const key = await getEncryptedPrimaryKey(db);
+  if (key) {
+    await applyEncryptedChanges(db, key, [
+      ...data.notebooks.map((notebook) => ({ store: 'notebooks' as const, value: notebook })),
+      ...data.pages.map((page) => ({ store: 'pages' as const, value: page })),
+      ...formulas.map((formula) => ({ store: 'formulas' as const, value: formula })),
+    ]);
+    if (data.preferences && (data.preferences.calendar === 'persian' || data.preferences.calendar === 'gregorian' || data.preferences.calendar === 'islamic')) {
+      saveUserPreferences(data.preferences);
+    }
+    return { notebooks: data.notebooks.length, pages: data.pages.length, formulas: formulas.length };
+  }
   const tx = db.transaction(['notebooks', 'pages', 'formulas'], 'readwrite');
   for (const notebook of data.notebooks) await tx.objectStore('notebooks').put(notebook);
   for (const page of data.pages) await tx.objectStore('pages').put(page);
