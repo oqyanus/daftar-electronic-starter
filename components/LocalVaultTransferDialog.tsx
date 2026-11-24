@@ -8,7 +8,6 @@ import {
   type LocalVaultCopyStatus,
   type LocalVaultMigrationProgress,
   enableEncryptedLocalVaultPrimaryStorage,
-  
 } from '@/lib/local-vault-migration';
 import { exportLocalVaultArchive, importLocalVaultArchive } from '@/lib/local-vault-archive';
 import { unlockLocalVault } from '@/lib/local-vault-storage';
@@ -165,7 +164,12 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       const result = await importLocalVaultArchive(parsed, restorePassphrase);
       setRestored(result.records);
       setRestorePassphrase('');
-      setStatus(await getLocalVaultCopyStatus());
+      const nextStatus = await getLocalVaultCopyStatus();
+      setStatus(nextStatus);
+      setPrimaryMode(nextStatus.primaryMode);
+      if (nextStatus.primaryMode === 'encrypted-v1') {
+        window.dispatchEvent(new Event('daap:local-vault-primary-enabled'));
+      }
     } catch (cause) {
       setRestoreError(cause instanceof Error ? cause.message : 'بازیابی فایل پشتیبان ناموفق بود.');
       try { setStatus(await getLocalVaultCopyStatus()); } catch { /* Preserve the original error. */ }
@@ -200,9 +204,9 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
 
         <section className="vault-transfer-section">
           <div className="vault-transfer-heading"><Download size={17}/><b>۱. تهیه و دریافت پشتیبان رمز‌شده</b></div>
-          <p>داپ ابتدا اطلاعات فعلی دفترها را در صندوق رمز‌شده کپی و صحت آن را بررسی می‌کند، سپس فایل قابل‌انتقال را دریافت می‌کنید.</p>
+          <p>{primaryMode === 'encrypted-v1' ? 'اطلاعات از مخزن رمز‌شده فعال دریافت و بدون بازنویسی از نسخه قدیمی، در فایل قابل‌انتقال بسته‌بندی می‌شود.' : 'داپ ابتدا اطلاعات فعلی دفترها را در صندوق رمز‌شده کپی و صحت آن را بررسی می‌کند، سپس فایل قابل‌انتقال را دریافت می‌کنید.'}</p>
           {status?.configured && <div className="vault-copy-existing"><b>صندوق رمز‌شده روی این دستگاه وجود دارد.</b><span>برای به‌روزرسانی پشتیبان، همان عبارت بازیابی قبلی را وارد کنید.</span></div>}
-          {status?.receipt?.status === 'verified' && (
+          {status?.receipt?.status === 'verified' && primaryMode !== 'encrypted-v1' && (
             <div className="vault-copy-verified"><CheckCircle2 size={17}/><span>آخرین کپی داخلی تأیید شده است؛ پیش از دریافت فایل، دوباره با اطلاعات فعلی تطبیق داده می‌شود.</span></div>
           )}
           <form onSubmit={(event) => void exportBackup(event)} className="vault-copy-form">
