@@ -207,11 +207,11 @@ export async function enableEncryptedLocalVaultPrimaryStorage(
       metadata = await startDb.get('vaultMeta', 'default');
     }
     if (metadata?.primaryStorage?.mode === 'encrypted-v1') {
-      const key = await unlockLocalVault(passphrase);
-      activateLocalVaultSession(key);
       if (!metadata.migration || metadata.migration.status !== 'verified') {
         throw new Error('رسید انتقال صندوق فعال معتبر نیست.');
       }
+      const key = await unlockLocalVault(passphrase);
+      activateLocalVaultSession(key);
       return metadata.migration;
     }
     if (metadata?.primaryStorage?.mode === 'activating') {
