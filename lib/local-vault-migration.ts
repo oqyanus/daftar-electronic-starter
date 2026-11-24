@@ -197,7 +197,11 @@ export async function enableEncryptedLocalVaultPrimaryStorage(
   const transitionStartedAt = new Date().toISOString();
   const startDb = await getLocalDB();
   try {
-    const metadata = await startDb.get('vaultMeta', 'default');
+    let metadata = await startDb.get('vaultMeta', 'default');
+    if (!metadata) {
+      await createLocalVault(passphrase);
+      metadata = await startDb.get('vaultMeta', 'default');
+    }
     if (metadata?.primaryStorage?.mode === 'encrypted-v1') {
       const key = await unlockLocalVault(passphrase);
       activateLocalVaultSession(key);
@@ -212,14 +216,11 @@ export async function enableEncryptedLocalVaultPrimaryStorage(
     if (metadata && metadata.migration?.status === 'in-progress') {
       throw new Error('یک انتقال قبلی کامل نشده است؛ ابتدا کپی رمز‌شده را دوباره بررسی کنید.');
     }
-    if (!metadata) {
-      // The copy routine creates the vault key and metadata below.
-    } else {
-      await startDb.put('vaultMeta', {
-        ...metadata,
-        primaryStorage: { mode: 'activating', startedAt: transitionStartedAt },
-      });
-    }
+    if (!metadata) throw new Error('فراداده صندوق پس از ساخت پیدا نشد.');
+    await startDb.put('vaultMeta', {
+      ...metadata,
+      primaryStorage: { mode: 'activating', startedAt: transitionStartedAt },
+    });
   } finally {
     startDb.close();
   }
