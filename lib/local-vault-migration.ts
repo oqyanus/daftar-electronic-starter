@@ -126,7 +126,11 @@ export async function getLocalVaultPrimaryMode(): Promise<'legacy' | 'activating
   const db = await getLocalDB();
   try {
     const metadata = await db.get('vaultMeta', 'default');
-    return metadata?.primaryStorage?.mode ?? 'legacy';
+    const mode = metadata?.primaryStorage?.mode;
+    if (metadata?.primaryStorage && mode !== 'activating' && mode !== 'encrypted-v1') {
+      throw new Error('وضعیت منبع اصلی صندوق رمز‌شده معتبر نیست.');
+    }
+    return mode ?? 'legacy';
   } finally {
     db.close();
   }
