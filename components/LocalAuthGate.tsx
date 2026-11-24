@@ -59,6 +59,7 @@ export default function LocalAuthGate({ children }: { children: ReactNode }) {
     const session = window.sessionStorage.getItem(SESSION_KEY);
     setScreen(saved && session === saved.normalizedUsername ? 'authenticated' : saved ? 'login' : 'register');
     const logout = () => {
+      lockLocalVaultSession();
       window.sessionStorage.removeItem(SESSION_KEY);
       setPassword('');
       setScreen('login');
