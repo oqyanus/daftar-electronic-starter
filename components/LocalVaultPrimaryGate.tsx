@@ -13,7 +13,7 @@ import {
   onLocalVaultSessionLocked,
 } from '@/lib/local-vault-session';
 
-type Mode = 'loading' | 'legacy' | 'activating' | 'encrypted-v1';
+type Mode = 'loading' | 'legacy' | 'activating' | 'encrypted-v1' | 'error';
 
 export default function LocalVaultPrimaryGate({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>('loading');
@@ -32,8 +32,8 @@ export default function LocalVaultPrimaryGate({ children }: { children: ReactNod
         setUnlocked(next === 'encrypted-v1' && isLocalVaultSessionUnlocked());
       } catch {
         if (!cancelled) {
-          setError('خواندن وضعیت صندوق رمز‌شده ممکن نشد. اطلاعات دفترها تغییر نکرده‌اند.');
-          setMode('legacy');
+          setError('خواندن وضعیت صندوق رمز‌شده ممکن نشد. برای جلوگیری از دسترسی به نسخه اشتباه، دفترها باز نمی‌شوند.');
+          setMode('error');
         }
       }
     };
@@ -85,6 +85,19 @@ export default function LocalVaultPrimaryGate({ children }: { children: ReactNod
     return <main className="auth-screen"><div className="auth-card"><LockKeyhole size={34}/><p>در حال بررسی وضعیت صندوق رمز‌شده…</p></div></main>;
   }
   if (mode === 'legacy') return <>{children}</>;
+  if (mode === 'error') {
+    return (
+      <main className="auth-screen" dir="rtl">
+        <section className="auth-card">
+          <div className="auth-brand-mark"><img src="/daap-logo.png" alt="نشان داپ"/></div>
+          <h1>بررسی صندوق ناموفق بود</h1>
+          <p className="auth-subtitle">{error}</p>
+          <button className="auth-submit" type="button" onClick={() => window.location.reload()}>تلاش دوباره</button>
+        </section>
+      </main>
+    );
+  }
+
   if (mode === 'encrypted-v1' && unlocked) return <>{children}</>;
 
   return (
