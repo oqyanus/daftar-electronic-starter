@@ -123,9 +123,9 @@ export async function unlockLocalVaultKey(passphrase: string, envelope: WrappedL
     if (salt.byteLength !== 16 || iv.byteLength !== 12 || wrapped.byteLength !== 48) throw new Error('invalid envelope');
     const wrappingKey = await deriveWrappingKey(passphrase, salt, envelope.iterations);
     const raw = new Uint8Array(await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv, additionalData: KEY_WRAP_AAD, tagLength: 128 },
+      { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(KEY_WRAP_AAD), tagLength: 128 },
       wrappingKey,
-      wrapped,
+      toArrayBuffer(wrapped),
     ));
     try {
       if (raw.byteLength !== 32) throw new Error('invalid key size');
@@ -174,9 +174,9 @@ export async function decryptLocalRecord<T>(
     const ciphertext = fromBase64(envelope.ciphertext);
     if (iv.byteLength !== 12 || ciphertext.byteLength < 16) throw new Error('invalid envelope');
     const plaintext = await webCrypto().subtle.decrypt(
-      { name: 'AES-GCM', iv, additionalData: recordAad(context), tagLength: 128 },
+      { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(recordAad(context)), tagLength: 128 },
       key,
-      ciphertext,
+      toArrayBuffer(ciphertext),
     );
     return JSON.parse(new TextDecoder().decode(plaintext)) as T;
   } catch {
