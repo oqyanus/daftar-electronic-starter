@@ -7,6 +7,8 @@ import {
   getLocalVaultCopyStatus,
   type LocalVaultCopyStatus,
   type LocalVaultMigrationProgress,
+  enableEncryptedLocalVaultPrimaryStorage,
+  getLocalVaultPrimaryMode,
 } from '@/lib/local-vault-migration';
 import { exportLocalVaultArchive, importLocalVaultArchive } from '@/lib/local-vault-archive';
 
@@ -35,11 +37,16 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
   const [progress, setProgress] = useState<LocalVaultMigrationProgress | null>(null);
   const [exported, setExported] = useState(false);
   const [restored, setRestored] = useState<number | null>(null);
+  const [primaryMode, setPrimaryMode] = useState<'legacy' | 'activating' | 'encrypted-v1'>('legacy');
+  const [activationPassphrase, setActivationPassphrase] = useState('');
+  const [otherTabsClosed, setOtherTabsClosed] = useState(false);
+  const [activationError, setActivationError] = useState('');
+  const [activationSuccess, setActivationSuccess] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     getLocalVaultCopyStatus()
-      .then((result) => { if (!cancelled) setStatus(result); })
+      .then((result) => { if (!cancelled) { setStatus(result); setPrimaryMode(result.primaryMode); } })
       .catch(() => { if (!cancelled) setStatusError('وضعیت صندوق رمز‌شده در این دستگاه قابل خواندن نیست.'); });
     return () => { cancelled = true; };
   }, []);
@@ -63,7 +70,9 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
     try {
       await beforeStart();
       // Refresh the encrypted snapshot from the current local notebooks and verify it.
-      await copyLegacyStoresToEncryptedVault(exportPassphrase, 20, setProgress);
+      if (primaryMode !== 'encrypted-v1') {
+        await copyLegacyStoresToEncryptedVault(exportPassphrase, 20, setProgress);
+      }
       const archive = await exportLocalVaultArchive();
       const blob = new Blob([JSON.stringify(archive)], { type: 'application/json;charset=utf-8' });
       const objectUrl = URL.createObjectURL(blob);
@@ -78,10 +87,46 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       setExportPassphrase('');
       setExportConfirmation('');
       setExported(true);
-      setStatus(await getLocalVaultCopyStatus());
+      const nextStatus = await getLocalVaultCopyStatus();
+      setStatus(nextStatus);
+      setPrimaryMode(nextStatus.primaryMode);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'تهیه فایل پشتیبان رمز‌شده ناموفق بود.');
       try { setStatus(await getLocalVaultCopyStatus()); } catch { /* Preserve the original error. */ }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+
+  async function activatePrimaryStorage() {
+    setActivationError('');
+    setActivationSuccess(false);
+    if (activationPassphrase.length < 8) {
+      setActivationError('عبارت بازیابی باید دست‌کم ۸ نویسه داشته باشد.');
+      return;
+    }
+    if (!otherTabsClosed) {
+      setActivationError('برای جلوگیری از تغییر هم‌زمان داده‌ها، ابتدا همه زبانه‌های دیگر داپ را ببندید.');
+      return;
+    }
+    setBusy('export');
+    setProgress(null);
+    try {
+      await beforeStart();
+      await enableEncryptedLocalVaultPrimaryStorage(activationPassphrase, setProgress);
+      const nextStatus = await getLocalVaultCopyStatus();
+      setStatus(nextStatus);
+      setPrimaryMode(nextStatus.primaryMode);
+      setActivationPassphrase('');
+      setActivationSuccess(true);
+    } catch (cause) {
+      setActivationError(cause instanceof Error ? cause.message : 'فعال‌سازی ذخیره‌سازی رمز‌شده ناموفق بود.');
+      try {
+        const nextStatus = await getLocalVaultCopyStatus();
+        setStatus(nextStatus);
+        setPrimaryMode(nextStatus.primaryMode);
+      } catch { /* Preserve the original error. */ }
     } finally {
       setBusy(null);
     }
@@ -177,9 +222,46 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
           </form>
         </section>
 
+<div className="vault-transfer-divider"/>
+        <section className="vault-transfer-section">
+          <div className="vault-transfer-heading"><LockKeyhole size={17}/><b>۲. فعال‌سازی ذخیره‌سازی رمز‌شده</b></div>
+          {primaryMode === 'encrypted-v1' ? (
+            <>
+              <div className="vault-copy-success"><CheckCircle2 size={18}/><span><b>ذخیره‌سازی رمز‌شده فعال است.</b><small>خواندن و نوشتن دفترها، صفحه‌ها، سطل بازیافت و فرمول‌ها از صندوق رمز‌شده انجام می‌شود.</small></span></div>
+              <button className="outline" type="button" onClick={() => window.location.reload()} disabled={busy !== null}>بارگذاری دوباره داپ</button>
+            </>
+          ) : (
+            <>
+              <p>پس از تأیید انتقال، ذخیره‌ساز رمز‌شده منبع اصلی خواندن و نوشتن برنامه می‌شود. برای فعال‌سازی، عبارت بازیابی همان صندوق را وارد کنید.</p>
+              <div className="vault-copy-notice vault-transfer-caution">
+                <ShieldCheck size={17}/>
+                <span>اطلاعات قدیمی حذف نمی‌شود و به‌صورت نسخه بازیابی بدون تغییر باقی می‌ماند. بنابراین تا زمان پاک‌سازی جداگانه و مجازِ نسخه قدیمی، این مرحله به معنی رمزنگاری کامل تمام نسخه‌های اطلاعات روی دیسک نیست.</span>
+              </div>
+              <label className="vault-copy-field">
+                <span><KeyRound size={15}/>عبارت بازیابی صندوق رمز‌شده</span>
+                <input type="password" value={activationPassphrase} onChange={(event) => setActivationPassphrase(event.target.value)} autoComplete="current-password" minLength={8} disabled={busy !== null} placeholder="عبارت بازیابی صندوق را وارد کنید"/>
+              </label>
+              <label className="vault-transfer-confirm">
+                <input type="checkbox" checked={otherTabsClosed} onChange={(event) => setOtherTabsClosed(event.target.checked)} disabled={busy !== null}/>
+                <span>همه زبانه‌ها و پنجره‌های دیگر داپ در این مرورگر بسته شده‌اند؛ فقط همین پنجره باز است.</span>
+              </label>
+              {activationError && <p className="vault-copy-error" role="alert">{activationError}</p>}
+              {activationSuccess && <div className="vault-copy-success" role="status"><CheckCircle2 size={18}/><span><b>ذخیره‌سازی اصلی رمز‌شده فعال شد.</b><small>برای اعمال قفل و راه‌اندازی مجدد جریان خواندن و نوشتن، داپ را دوباره بارگذاری کنید.</small></span></div>}
+              {busy === 'export' && progress && (
+                <div className="vault-copy-progress" aria-live="polite">
+                  <div><b>{progress.phase === 'copying' ? 'آماده‌سازی مخزن رمز‌شده' : 'بررسی یکپارچگی پیش از فعال‌سازی'}</b><span>{progress.completed.toLocaleString('fa-IR')} از {progress.total.toLocaleString('fa-IR')}</span></div>
+                  <div className="vault-copy-progress-track"><span style={{width:`${percent}%`}}/></div>
+                </div>
+              )}
+              {!activationSuccess && <button className="primary" type="button" onClick={() => void activatePrimaryStorage()} disabled={busy !== null || !status || !activationPassphrase || !otherTabsClosed}>فعال‌سازی منبع اصلی رمز‌شده</button>}
+              {activationSuccess && <button className="primary" type="button" onClick={() => window.location.reload()}>بارگذاری دوباره داپ</button>}
+            </>
+          )}
+        </section>
+
         <div className="vault-transfer-divider"/>
         <section className="vault-transfer-section">
-          <div className="vault-transfer-heading"><FileUp size={17}/><b>۲. بازیابی پشتیبان روی دستگاه دیگر</b></div>
+          <div className="vault-transfer-heading"><FileUp size={17}/><b>۳. بازیابی پشتیبان روی دستگاه دیگر</b></div>
           <p>فایل پشتیبان را انتخاب و عبارت بازیابی زمان تهیه آن را وارد کنید. بازیابی فقط روی دستگاهی انجام می‌شود که هنوز صندوق رمز‌شده ندارد.</p>
           <div className="vault-copy-notice vault-transfer-caution">
             <ShieldCheck size={17}/>
