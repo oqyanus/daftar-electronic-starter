@@ -227,3 +227,59 @@ test('approved DAAP logo is used on notebook covers, the open notebook header, a
   assert.match(sw, /url\.pathname === '\/daap-logo\.png'/);
   assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });
+
+
+// Web Crypto is available natively in supported browsers and Node 22.
+if (!globalThis.crypto?.subtle) {
+  Object.defineProperty(globalThis, 'crypto', { value: require('node:crypto').webcrypto });
+}
+const {
+  createLocalVaultKey,
+  unlockLocalVaultKey,
+  encryptLocalRecord,
+  decryptLocalRecord,
+} = require('../.test-build/local-crypto.js');
+
+test('local vault key is wrapped and record encryption round-trips without exposing plaintext', async () => {
+  const { key, envelope } = await createLocalVaultKey('correct horse battery');
+  assert.equal(key.extractable, false);
+  assert.equal(envelope.version, 1);
+  assert.equal(envelope.cipher, 'AES-256-GCM');
+  const value = { title: 'دفتر آزمایشی', content: 'یادداشت خصوصی', strokes: [{ x: 12, y: 24 }] };
+  const encrypted = await encryptLocalRecord(value, key, { store: 'pages', id: 'page-1' });
+  assert.equal(encrypted.version, 1);
+  assert.equal(JSON.stringify(encrypted).includes('یادداشت خصوصی'), false);
+  const restored = await decryptLocalRecord(encrypted, key, { store: 'pages', id: 'page-1' });
+  assert.deepEqual(restored, value);
+});
+
+test('local vault rejects an incorrect passphrase', async () => {
+  const { envelope } = await createLocalVaultKey('correct horse battery');
+  await assert.rejects(
+    () => unlockLocalVaultKey('incorrect password', envelope),
+    /عبارت بازیابی نادرست است/,
+  );
+});
+
+test('local record encryption uses a fresh IV for every write', async () => {
+  const { key } = await createLocalVaultKey('correct horse battery');
+  const context = { store: 'pages', id: 'page-iv' };
+  const first = await encryptLocalRecord({ value: 1 }, key, context);
+  const second = await encryptLocalRecord({ value: 1 }, key, context);
+  assert.notEqual(first.iv, second.iv);
+});
+
+test('local record authentication rejects tampering and cross-record substitution', async () => {
+  const { key } = await createLocalVaultKey('correct horse battery');
+  const context = { store: 'pages', id: 'page-bound' };
+  const encrypted = await encryptLocalRecord({ content: 'متن محفوظ' }, key, context);
+  await assert.rejects(
+    () => decryptLocalRecord(encrypted, key, { store: 'pages', id: 'another-page' }),
+    /بازیابی رکورد ممکن نیست/,
+  );
+  const tampered = { ...encrypted, ciphertext: encrypted.ciphertext.slice(0, -4) + 'AAAA' };
+  await assert.rejects(
+    () => decryptLocalRecord(tampered, key, context),
+    /بازیابی رکورد ممکن نیست/,
+  );
+});
