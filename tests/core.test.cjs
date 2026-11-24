@@ -283,3 +283,20 @@ test('local record authentication rejects tampering and cross-record substitutio
     /بازیابی رکورد ممکن نیست/,
   );
 });
+
+test('opening a notebook uses one cancellable page load and preserves a requested search-result page', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  const openStart = app.indexOf('async function openNotebook(');
+  const openEnd = app.indexOf('\n  async function closeNotebook()', openStart);
+  assert.ok(openStart >= 0 && openEnd > openStart);
+  const openNotebook = app.slice(openStart, openEnd);
+  assert.match(openNotebook, /preferredPageIdRef\.current = preferredPageId/);
+  assert.match(openNotebook, /activeNotebook\?\.id === notebook\.id/);
+  assert.doesNotMatch(openNotebook, /if \(activeNotebook\?\.id !== notebook\.id\)[\s\S]*?listPages\(notebook\.id\)/);
+  const loaderStart = app.indexOf('if (!activeNotebook) { setPages([]); setActivePage(null); return; }');
+  const loaderEnd = app.indexOf('// Upgrade older plain-text pages', loaderStart);
+  const loader = app.slice(loaderStart, loaderEnd);
+  assert.match(loader, /let cancelled = false/);
+  assert.match(loader, /if \(cancelled\) return/);
+  assert.match(loader, /const preferredPageId = preferredPageIdRef\.current/);
+});
