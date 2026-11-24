@@ -4,11 +4,20 @@ import type { FormulaEntry, ImportableLocalDocument, LocalDocument, Notebook, No
 import { getUserPreferences, saveUserPreferences } from './preferences';
 import { isNotebookPageStyle } from './page-styles';
 
+export type LocalVaultMigrationReceipt = {
+  status: 'in-progress' | 'verified';
+  sourceDatabaseVersion: number;
+  startedAt: string;
+  completedAt?: string;
+  recordCounts: Record<LocalRecordContext['store'], number>;
+};
+
 export type LocalVaultMetadata = {
   id: 'default';
   version: 1;
   envelope: WrappedLocalVaultKey;
   createdAt: string;
+  migration?: LocalVaultMigrationReceipt;
 };
 
 export type LocalVaultStoredRecord = {
