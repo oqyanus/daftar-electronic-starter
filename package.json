@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:core": "tsc --module commonjs --target ES2022 --moduleResolution node --lib DOM,DOM.Iterable,ES2022 --skipLibCheck --outDir .test-build lib/calculator.ts lib/dates.ts lib/inline-content.ts lib/page-styles.ts lib/preferences.ts lib/ink-recognition.ts lib/local-crypto.ts lib/types.ts && node --test tests/core.test.cjs",
+    "test:core": "tsc --module commonjs --target ES2022 --moduleResolution node --lib DOM,DOM.Iterable,ES2022 --skipLibCheck --outDir .test-build lib/calculator.ts lib/dates.ts lib/inline-content.ts lib/page-styles.ts lib/preferences.ts lib/ink-recognition.ts lib/local-crypto.ts lib/local-db.ts lib/local-vault-storage.ts lib/types.ts && node --test tests/core.test.cjs tests/local-vault-storage.test.cjs",
     "test": "npm run test:core",
     "db:migrate": "node scripts/migrate.mjs",
     "admin:promote": "node scripts/promote-admin.mjs"
@@ -27,6 +27,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
     "@types/node": "^22.10.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.0.3",
