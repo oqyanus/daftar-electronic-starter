@@ -29,6 +29,12 @@ function assertArchive(value: unknown): asserts value is LocalVaultArchive {
     || metadata.envelope.cipher !== 'AES-256-GCM') {
     throw new Error('فراداده کلید در فایل پشتیبان معتبر نیست.');
   }
+  if (metadata.primaryStorage !== undefined && (!isRecord(metadata.primaryStorage)
+    || (metadata.primaryStorage.mode !== 'activating' && metadata.primaryStorage.mode !== 'encrypted-v1')
+    || typeof metadata.primaryStorage.startedAt !== 'string'
+    || (metadata.primaryStorage.activatedAt !== undefined && typeof metadata.primaryStorage.activatedAt !== 'string'))) {
+    throw new Error('وضعیت ذخیره‌سازی اصلی در فایل پشتیبان معتبر نیست.');
+  }
   const ids = new Set<string>();
   for (const entry of value.records) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.recordId !== 'string'
