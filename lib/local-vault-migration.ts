@@ -93,6 +93,31 @@ function emptyCounts(): Record<VaultStore, number> {
   return { notebooks: 0, pages: 0, trash: 0, formulas: 0 };
 }
 
+export type LocalVaultMigrationProgress = {
+  phase: 'copying' | 'verifying';
+  store: VaultStore;
+  completed: number;
+  total: number;
+};
+
+export type LocalVaultCopyStatus = {
+  configured: boolean;
+  receipt: LocalVaultMigrationReceipt | null;
+};
+
+export async function getLocalVaultCopyStatus(): Promise<LocalVaultCopyStatus> {
+  const db = await getLocalDB();
+  try {
+    const metadata = await db.get('vaultMeta', 'default');
+    return {
+      configured: Boolean(metadata?.envelope),
+      receipt: metadata?.migration ?? null,
+    };
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Creates and verifies a non-destructive encrypted copy of every legacy local
  * record. The original plaintext stores remain unchanged and remain the app's
@@ -104,6 +129,7 @@ function emptyCounts(): Record<VaultStore, number> {
 export async function copyLegacyStoresToEncryptedVault(
   passphrase: string,
   batchSize = DEFAULT_BATCH_SIZE,
+  onProgress?: (progress: LocalVaultMigrationProgress) => void,
 ): Promise<LocalVaultMigrationReceipt> {
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > MAX_BATCH_SIZE) {
     throw new Error(`اندازه بسته باید عددی بین ۱ و ${MAX_BATCH_SIZE} باشد.`);
@@ -123,6 +149,8 @@ export async function copyLegacyStoresToEncryptedVault(
     const startedAt = new Date().toISOString();
     const counts = emptyCounts();
     const sourceFingerprints = new Map<string, string>();
+    const totals = await Promise.all(SOURCE_STORES.map((store) => db.count(store)));
+    const totalRecords = totals.reduce((sum, count) => sum + count, 0);
     const inProgress: LocalVaultMigrationReceipt = {
       status: 'in-progress',
       sourceDatabaseVersion: db.version,
@@ -131,6 +159,7 @@ export async function copyLegacyStoresToEncryptedVault(
     };
     await db.put('vaultMeta', { ...metadata, migration: inProgress });
 
+    onProgress?.({ phase: 'copying', store: SOURCE_STORES[0], completed: 0, total: totalRecords });
     for (const store of SOURCE_STORES) {
       for await (const batch of readBatches(db, store, batchSize)) {
         const writes = batch.map((record) => ({
@@ -144,12 +173,20 @@ export async function copyLegacyStoresToEncryptedVault(
           sourceFingerprints.set(storageKey(store, record.id), await fingerprint(record));
         }
         counts[store] += batch.length;
+        onProgress?.({
+          phase: 'copying',
+          store,
+          completed: Object.values(counts).reduce((sum, count) => sum + count, 0),
+          total: totalRecords,
+        });
       }
     }
 
     // Re-read the legacy source and verify it did not change during the copy.
     // If another tab edited a record, do not issue a "verified" receipt.
     const finalCounts = emptyCounts();
+    let verifiedRecords = 0;
+    onProgress?.({ phase: 'verifying', store: SOURCE_STORES[0], completed: 0, total: totalRecords });
     for (const store of SOURCE_STORES) {
       for await (const batch of readBatches(db, store, batchSize)) {
         for (const record of batch) {
@@ -160,7 +197,14 @@ export async function copyLegacyStoresToEncryptedVault(
             throw new Error('داده‌های محلی هنگام انتقال تغییر کرده‌اند؛ صندوق هنوز تأیید نهایی نشده است. برنامه را در حالت بی‌کاری دوباره اجرا کنید.');
           }
           finalCounts[store] += 1;
+          verifiedRecords += 1;
         }
+        onProgress?.({
+          phase: 'verifying',
+          store,
+          completed: verifiedRecords,
+          total: totalRecords,
+        });
       }
     }
 
