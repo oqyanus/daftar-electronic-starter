@@ -112,7 +112,7 @@ async function readEncryptedStore<T>(
 ): Promise<T[]> {
   const entries = await db.getAllFromIndex('vaultRecords', 'by-store', store);
   return Promise.all(entries.map((entry) => {
-    if (entry.store !== store || entry.recordId.length === 0 || !entry.envelope) {
+    if (entry.store !== store || typeof entry.recordId !== 'string' || entry.recordId.length === 0 || entry.id !== vaultRecordId(store, entry.recordId) || !entry.envelope) {
       throw new Error('ساختار یکی از رکوردهای صندوق رمز‌شده معتبر نیست.');
     }
     return decryptLocalRecord<T>(entry.envelope, key, { store, id: entry.recordId });
