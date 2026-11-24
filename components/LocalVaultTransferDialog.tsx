@@ -95,7 +95,11 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       setPrimaryMode(nextStatus.primaryMode);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'تهیه فایل پشتیبان رمز‌شده ناموفق بود.');
-      try { setStatus(await getLocalVaultCopyStatus()); } catch { /* Preserve the original error. */ }
+      try {
+        const nextStatus = await getLocalVaultCopyStatus();
+        setStatus(nextStatus);
+        setPrimaryMode(nextStatus.primaryMode);
+      } catch { /* Preserve the original error. */ }
     } finally {
       setBusy(null);
     }
