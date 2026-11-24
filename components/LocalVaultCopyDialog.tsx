@@ -76,12 +76,12 @@ export default function LocalVaultCopyDialog({ onClose, beforeStart }: Props) {
       setConfirmation('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'ساخت نسخهٔ رمز‌شده ناموفق بود.');
+      try { setStatus(await getLocalVaultCopyStatus()); } catch { /* Keep the original operation error visible. */ }
     } finally {
       setBusy(false);
     }
   }
 
-  const activeReceipt = receipt ?? status?.receipt ?? null;
   const percent = progress && progress.total > 0
     ? Math.min(100, Math.round((progress.completed / progress.total) * 100))
     : progress ? 100 : 0;
