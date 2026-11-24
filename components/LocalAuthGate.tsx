@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { BookOpen, KeyRound, LockKeyhole, LogIn, UserRoundPlus, ShieldCheck } from 'lucide-react';
+import { lockLocalVaultSession } from '@/lib/local-vault-session';
 
 const AUTH_KEY = 'daftar-electronic-local-user-v1';
 const SESSION_KEY = 'daftar-electronic-local-session-v1';
