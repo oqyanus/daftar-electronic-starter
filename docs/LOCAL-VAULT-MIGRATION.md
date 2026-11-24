@@ -33,7 +33,8 @@ The default batch size is 20 and the accepted range is 1–100. Each batch is co
 - Never reuse the local sign-in password automatically as the vault passphrase. The existing local sign-in is an access gate, not a content-encryption key.
 - A wrong passphrase fails before the source stores are touched.
 - Existing encrypted records not represented in the legacy stores are not deleted.
-- No user interface invokes this function yet.
+- The notebook library exposes an explicit «نسخه رمز‌شده» action. It asks for a separate recovery phrase, flushes the currently open page before starting, and shows copy/verification progress.
+- If a first attempt is interrupted after the wrapped key has been saved, the same recovery phrase is required to resume. The UI refreshes the stored migration status after an error.
 
 ## What a verified receipt means
 
