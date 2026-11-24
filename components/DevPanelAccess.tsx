@@ -33,7 +33,6 @@ export default function DevPanelAccess({ panel }: { panel: 'account' | 'admin' }
   const mainStyle = {
     boxSizing: 'border-box' as const,
     minHeight: '100vh',
-    minHeight: '100svh',
     width: '100%',
     display: 'grid',
     placeItems: 'center',
