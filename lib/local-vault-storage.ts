@@ -8,11 +8,21 @@ import {
 import { getLocalDB, type LocalVaultMetadata, type LocalVaultStoredRecord } from './local-db';
 
 const VAULT_METADATA_ID = 'default';
+type LocalDatabase = Awaited<ReturnType<typeof getLocalDB>>;
 
 export type LocalVaultRecordWrite<T = unknown> = {
   context: LocalRecordContext;
   value: T;
 };
+
+async function withLocalDB<T>(operation: (db: LocalDatabase) => Promise<T>): Promise<T> {
+  const db = await getLocalDB();
+  try {
+    return await operation(db);
+  } finally {
+    db.close();
+  }
+}
 
 function storageKey(context: LocalRecordContext): string {
   if (!context || !['notebooks', 'pages', 'trash', 'formulas'].includes(context.store)) {
@@ -32,8 +42,7 @@ function assertMetadata(metadata: LocalVaultMetadata | undefined): asserts metad
 
 /** Returns true when a wrapped local-vault key is already stored on this device. */
 export async function hasLocalVault(): Promise<boolean> {
-  const db = await getLocalDB();
-  return Boolean(await db.get('vaultMeta', VAULT_METADATA_ID));
+  return withLocalDB(async (db) => Boolean(await db.get('vaultMeta', VAULT_METADATA_ID)));
 }
 
 /**
@@ -41,38 +50,38 @@ export async function hasLocalVault(): Promise<boolean> {
  * This does not migrate or modify any of the existing notebook stores.
  */
 export async function createLocalVault(passphrase: string): Promise<CryptoKey> {
-  const db = await getLocalDB();
-  if (await db.get('vaultMeta', VAULT_METADATA_ID)) {
-    throw new Error('صندوق رمز‌شده قبلاً ساخته شده است.');
-  }
-  if (await db.count('vaultRecords')) {
-    throw new Error('رکوردهای صندوق بدون فراداده کلید وجود دارند؛ برای جلوگیری از بازنویسی، ساخت صندوق متوقف شد.');
-  }
-
-  const created = await createLocalVaultKey(passphrase);
-  const metadata: LocalVaultMetadata = {
-    id: VAULT_METADATA_ID,
-    version: 1,
-    envelope: created.envelope,
-    createdAt: new Date().toISOString(),
-  };
-
-  try {
-    // add(), rather than put(), prevents a concurrent setup from replacing a key.
-    await db.add('vaultMeta', metadata);
-  } catch (cause) {
-    if (cause instanceof Error && cause.name === 'ConstraintError') {
-      throw new Error('صندوق رمز‌شده هم‌زمان در این دستگاه ساخته شده است؛ صفحه را تازه‌سازی کنید.');
+  return withLocalDB(async (db) => {
+    if (await db.get('vaultMeta', VAULT_METADATA_ID)) {
+      throw new Error('صندوق رمز‌شده قبلاً ساخته شده است.');
     }
-    throw cause;
-  }
-  return created.key;
+    if (await db.count('vaultRecords')) {
+      throw new Error('رکوردهای صندوق بدون فراداده کلید وجود دارند؛ برای جلوگیری از بازنویسی، ساخت صندوق متوقف شد.');
+    }
+
+    const created = await createLocalVaultKey(passphrase);
+    const metadata: LocalVaultMetadata = {
+      id: VAULT_METADATA_ID,
+      version: 1,
+      envelope: created.envelope,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      // add(), rather than put(), prevents a concurrent setup from replacing a key.
+      await db.add('vaultMeta', metadata);
+    } catch (cause) {
+      if (cause instanceof Error && cause.name === 'ConstraintError') {
+        throw new Error('صندوق رمز‌شده هم‌زمان در این دستگاه ساخته شده است؛ صفحه را تازه‌سازی کنید.');
+      }
+      throw cause;
+    }
+    return created.key;
+  });
 }
 
 /** Unlocks the persisted vault key into memory; the raw key is never stored. */
 export async function unlockLocalVault(passphrase: string): Promise<CryptoKey> {
-  const db = await getLocalDB();
-  const metadata = await db.get('vaultMeta', VAULT_METADATA_ID);
+  const metadata = await withLocalDB((db) => db.get('vaultMeta', VAULT_METADATA_ID));
   assertMetadata(metadata);
   return unlockLocalVaultKey(passphrase, metadata.envelope);
 }
@@ -92,8 +101,7 @@ export async function putLocalVaultRecord<T>(
     envelope,
     updatedAt: new Date().toISOString(),
   };
-  const db = await getLocalDB();
-  await db.put('vaultRecords', entry);
+  await withLocalDB(async (db) => { await db.put('vaultRecords', entry); });
 }
 
 /**
@@ -119,10 +127,11 @@ export async function putLocalVaultRecordsAtomically(
     updatedAt: new Date().toISOString(),
   })));
 
-  const db = await getLocalDB();
-  const tx = db.transaction('vaultRecords', 'readwrite');
-  for (const entry of entries) tx.objectStore('vaultRecords').put(entry);
-  await tx.done;
+  await withLocalDB(async (db) => {
+    const tx = db.transaction('vaultRecords', 'readwrite');
+    for (const entry of entries) tx.objectStore('vaultRecords').put(entry);
+    await tx.done;
+  });
 }
 
 /** Reads and authenticates one encrypted record. Returns null when it is absent. */
@@ -130,8 +139,7 @@ export async function getLocalVaultRecord<T>(
   key: CryptoKey,
   context: LocalRecordContext,
 ): Promise<T | null> {
-  const db = await getLocalDB();
-  const entry = await db.get('vaultRecords', storageKey(context));
+  const entry = await withLocalDB((db) => db.get('vaultRecords', storageKey(context)));
   if (!entry) return null;
   if (entry.store !== context.store || entry.recordId !== context.id || !entry.envelope) {
     throw new Error('فراداده رکورد صندوق با شناسه درخواستی یکسان نیست.');
@@ -146,12 +154,10 @@ export async function listLocalVaultRecords(
   if (!['notebooks', 'pages', 'trash', 'formulas'].includes(store)) {
     throw new Error('مخزن صندوق رمز‌شده معتبر نیست.');
   }
-  const db = await getLocalDB();
-  return (await db.getAllFromIndex('vaultRecords', 'by-store', store))
-    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  return withLocalDB(async (db) => (await db.getAllFromIndex('vaultRecords', 'by-store', store))
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)));
 }
 
 export async function deleteLocalVaultRecord(context: LocalRecordContext): Promise<void> {
-  const db = await getLocalDB();
-  await db.delete('vaultRecords', storageKey(context));
+  await withLocalDB(async (db) => { await db.delete('vaultRecords', storageKey(context)); });
 }
