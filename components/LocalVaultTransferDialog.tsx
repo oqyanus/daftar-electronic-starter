@@ -31,7 +31,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
   const [exportConfirmation, setExportConfirmation] = useState('');
   const [restorePassphrase, setRestorePassphrase] = useState('');
   const [archiveFile, setArchiveFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState<'export' | 'restore' | null>(null);
+  const [busy, setBusy] = useState<'export' | 'restore' | 'activate' | null>(null);
   const [error, setError] = useState('');
   const [restoreError, setRestoreError] = useState('');
   const [progress, setProgress] = useState<LocalVaultMigrationProgress | null>(null);
@@ -121,7 +121,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       setActivationError('برای جلوگیری از تغییر هم‌زمان داده‌ها، ابتدا همه زبانه‌های دیگر داپ را ببندید.');
       return;
     }
-    setBusy('export');
+    setBusy('activate');
     setProgress(null);
     try {
       await beforeStart();
@@ -226,7 +226,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
             )}
             <p className="vault-copy-hint">عبارت طولانی و غیرقابل حدس انتخاب کنید و آن را جداگانه در جای امن نگه دارید. بدون این عبارت، فایل روی دستگاه دیگر بازیابی نمی‌شود.</p>
             {error && <p className="vault-copy-error" role="alert">{error}</p>}
-            {busy === 'export' && progress && (
+            {busy === 'activate' && progress && (
               <div className="vault-copy-progress" aria-live="polite">
                 <div><b>{progress.phase === 'copying' ? 'رمزنگاری و کپی اطلاعات' : 'بررسی نهایی اطلاعات'}</b><span>{progress.completed.toLocaleString('fa-IR')} از {progress.total.toLocaleString('fa-IR')}</span></div>
                 <div className="vault-copy-progress-track"><span style={{width:`${percent}%`}}/></div>
@@ -286,7 +286,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
           <p>فایل پشتیبان را انتخاب و عبارت بازیابی زمان تهیه آن را وارد کنید. بازیابی فقط روی دستگاهی انجام می‌شود که هنوز صندوق رمز‌شده ندارد.</p>
           <div className="vault-copy-notice vault-transfer-caution">
             <ShieldCheck size={17}/>
-            <span>این بازیابی فقط صندوق رمز‌شده را در مخزن جداگانه برمی‌گرداند. تا زمان اتصال ذخیره‌ساز رمز‌شده به مسیر اصلی برنامه، دفترهای بازیابی‌شده در فهرست عادی دفترها نمایش داده نمی‌شوند. داده‌های فعلی این دستگاه تغییر نمی‌کنند.</span>
+            <span>اگر فایل از دستگاهی با ذخیره‌سازی اصلی رمز‌شده تهیه شده باشد، همان حالت نیز بازیابی می‌شود و داپ برای بازکردن دفترها عبارت بازیابی را درخواست می‌کند. فایل‌های پشتیبانِ صندوق غیرفعال فقط به‌صورت کپی رمز‌شده باقی می‌مانند. داده‌های قدیمی این دستگاه حذف یا جایگزین نمی‌شوند.</span>
           </div>
           <label className="vault-copy-field">
             <span><FileUp size={15}/>فایل پشتیبان JSON</span>
