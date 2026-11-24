@@ -226,7 +226,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
             )}
             <p className="vault-copy-hint">عبارت طولانی و غیرقابل حدس انتخاب کنید و آن را جداگانه در جای امن نگه دارید. بدون این عبارت، فایل روی دستگاه دیگر بازیابی نمی‌شود.</p>
             {error && <p className="vault-copy-error" role="alert">{error}</p>}
-            {busy === 'activate' && progress && (
+            {busy === 'export' && progress && (
               <div className="vault-copy-progress" aria-live="polite">
                 <div><b>{progress.phase === 'copying' ? 'رمزنگاری و کپی اطلاعات' : 'بررسی نهایی اطلاعات'}</b><span>{progress.completed.toLocaleString('fa-IR')} از {progress.total.toLocaleString('fa-IR')}</span></div>
                 <div className="vault-copy-progress-track"><span style={{width:`${percent}%`}}/></div>
@@ -268,7 +268,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
               </label>
               {activationError && <p className="vault-copy-error" role="alert">{activationError}</p>}
               {activationSuccess && <div className="vault-copy-success" role="status"><CheckCircle2 size={18}/><span><b>ذخیره‌سازی اصلی رمز‌شده فعال شد.</b><small>برای اعمال قفل و راه‌اندازی مجدد جریان خواندن و نوشتن، داپ را دوباره بارگذاری کنید.</small></span></div>}
-              {busy === 'export' && progress && (
+              {busy === 'activate' && progress && (
                 <div className="vault-copy-progress" aria-live="polite">
                   <div><b>{progress.phase === 'copying' ? 'آماده‌سازی مخزن رمز‌شده' : 'بررسی یکپارچگی پیش از فعال‌سازی'}</b><span>{progress.completed.toLocaleString('fa-IR')} از {progress.total.toLocaleString('fa-IR')}</span></div>
                   <div className="vault-copy-progress-track"><span style={{width:`${percent}%`}}/></div>
