@@ -1,4 +1,5 @@
 import { decryptLocalRecord, type LocalRecordContext } from './local-crypto';
+import { activateLocalVaultSession } from './local-vault-session';
 import { getLocalDB, type LocalVaultMigrationReceipt, type LocalVaultStoredRecord } from './local-db';
 import {
   createLocalVault,
@@ -103,6 +104,7 @@ export type LocalVaultMigrationProgress = {
 export type LocalVaultCopyStatus = {
   configured: boolean;
   receipt: LocalVaultMigrationReceipt | null;
+  primaryMode: 'legacy' | 'activating' | 'encrypted-v1';
 };
 
 export async function getLocalVaultCopyStatus(): Promise<LocalVaultCopyStatus> {
@@ -112,9 +114,157 @@ export async function getLocalVaultCopyStatus(): Promise<LocalVaultCopyStatus> {
     return {
       configured: Boolean(metadata?.envelope),
       receipt: metadata?.migration ?? null,
+      primaryMode: metadata?.primaryStorage?.mode ?? 'legacy',
     };
   } finally {
     db.close();
+  }
+}
+
+
+export async function getLocalVaultPrimaryMode(): Promise<'legacy' | 'activating' | 'encrypted-v1'> {
+  const db = await getLocalDB();
+  try {
+    const metadata = await db.get('vaultMeta', 'default');
+    return metadata?.primaryStorage?.mode ?? 'legacy';
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Safely returns to the legacy source only while activation is incomplete.
+ * It never deletes vault data or changes any notebook record.
+ */
+export async function revertInterruptedLocalVaultActivation(): Promise<void> {
+  const db = await getLocalDB();
+  try {
+    const metadata = await db.get('vaultMeta', 'default');
+    if (!metadata || metadata.primaryStorage?.mode !== 'activating') {
+      throw new Error('انتقال ناتمامی برای بازگشت وجود ندارد.');
+    }
+    const { primaryStorage: _ignored, ...legacyMetadata } = metadata;
+    await db.put('vaultMeta', legacyMetadata);
+  } finally {
+    db.close();
+  }
+}
+
+async function verifyCompleteEncryptedSnapshot(
+  db: LocalDatabase,
+  key: CryptoKey,
+  receipt: LocalVaultMigrationReceipt,
+): Promise<void> {
+  const stores: readonly VaultStore[] = ['notebooks', 'pages', 'trash', 'formulas'];
+  const expectedTotal = Object.values(receipt.recordCounts).reduce((sum, count) => sum + count, 0);
+  if (receipt.status !== 'verified' || db.version !== receipt.sourceDatabaseVersion) {
+    throw new Error('رسید انتقال برای فعال‌سازی معتبر نیست.');
+  }
+  const allEntries = await db.getAll('vaultRecords');
+  if (allEntries.length !== expectedTotal) {
+    throw new Error('تعداد رکوردهای صندوق با تصویر تأییدشده داده‌های فعلی یکسان نیست.');
+  }
+  for (const store of stores) {
+    const source = await db.getAll(store) as unknown as LegacyRecord[];
+    const stored = await db.getAllFromIndex('vaultRecords', 'by-store', store);
+    if (source.length !== receipt.recordCounts[store] || stored.length !== source.length) {
+      throw new Error('تعداد رکوردهای یکی از مخازن هنگام فعال‌سازی تغییر کرده است.');
+    }
+    const byId = new Map(stored.map((entry) => [entry.recordId, entry]));
+    for (const record of source) {
+      assertLegacyRecord(record, store);
+      const entry = byId.get(record.id);
+      if (!entry || entry.store !== store || entry.id !== storageKey(store, record.id)) {
+        throw new Error('یکی از رکوردهای منبع در صندوق رمز‌شده پیدا نشد.');
+      }
+      const restored = await decryptLocalRecord(entry.envelope, key, { store, id: record.id });
+      if (canonicalJson(restored) !== canonicalJson(record)) {
+        throw new Error('محتوای یکی از رکوردهای رمز‌شده با منبع فعلی یکسان نیست.');
+      }
+    }
+  }
+}
+
+/**
+ * Activates encrypted records as the application's primary read/write source.
+ * Legacy plaintext stores are retained unchanged as a recovery snapshot.
+ */
+export async function enableEncryptedLocalVaultPrimaryStorage(
+  passphrase: string,
+  onProgress?: (progress: LocalVaultMigrationProgress) => void,
+): Promise<LocalVaultMigrationReceipt> {
+  if (passphrase.length < 8) throw new Error('عبارت بازیابی باید دست‌کم ۸ نویسه داشته باشد.');
+  const transitionStartedAt = new Date().toISOString();
+  const startDb = await getLocalDB();
+  try {
+    const metadata = await startDb.get('vaultMeta', 'default');
+    if (metadata?.primaryStorage?.mode === 'encrypted-v1') {
+      const key = await unlockLocalVault(passphrase);
+      activateLocalVaultSession(key);
+      if (!metadata.migration || metadata.migration.status !== 'verified') {
+        throw new Error('رسید انتقال صندوق فعال معتبر نیست.');
+      }
+      return metadata.migration;
+    }
+    if (metadata?.primaryStorage?.mode === 'activating') {
+      throw new Error('یک انتقال قبلی ناتمام مانده است؛ ابتدا آن را به حالت قبلی برگردانید.');
+    }
+    if (metadata && metadata.migration?.status === 'in-progress') {
+      throw new Error('یک انتقال قبلی کامل نشده است؛ ابتدا کپی رمز‌شده را دوباره بررسی کنید.');
+    }
+    if (!metadata) {
+      // The copy routine creates the vault key and metadata below.
+    } else {
+      await startDb.put('vaultMeta', {
+        ...metadata,
+        primaryStorage: { mode: 'activating', startedAt: transitionStartedAt },
+      });
+    }
+  } finally {
+    startDb.close();
+  }
+
+  try {
+    const receipt = await copyLegacyStoresToEncryptedVault(passphrase, DEFAULT_BATCH_SIZE, onProgress);
+    const key = await unlockLocalVault(passphrase);
+    const db = await getLocalDB();
+    try {
+      const metadata = await db.get('vaultMeta', 'default');
+      if (!metadata || metadata.primaryStorage?.mode !== 'activating') {
+        throw new Error('وضعیت انتقال هنگام فعال‌سازی تغییر کرده است.');
+      }
+      await verifyCompleteEncryptedSnapshot(db, key, receipt);
+      const activatedAt = new Date().toISOString();
+      await db.put('vaultMeta', {
+        ...metadata,
+        primaryStorage: {
+          mode: 'encrypted-v1',
+          startedAt: transitionStartedAt,
+          activatedAt,
+          sourceDatabaseVersion: db.version,
+        },
+      });
+      activateLocalVaultSession(key);
+    } finally {
+      db.close();
+    }
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('daap:local-vault-primary-enabled'));
+    return receipt;
+  } catch (cause) {
+    const rollbackDb = await getLocalDB().catch(() => null);
+    if (rollbackDb) {
+      try {
+        const metadata = await rollbackDb.get('vaultMeta', 'default');
+        if (metadata?.primaryStorage?.mode === 'activating'
+          && metadata.primaryStorage.startedAt === transitionStartedAt) {
+          const { primaryStorage: _ignored, ...legacyMetadata } = metadata;
+          await rollbackDb.put('vaultMeta', legacyMetadata);
+        }
+      } finally {
+        rollbackDb.close();
+      }
+    }
+    throw cause;
   }
 }
 
@@ -144,6 +294,9 @@ export async function copyLegacyStoresToEncryptedVault(
     const metadata = await db.get('vaultMeta', 'default');
     if (!metadata || metadata.id !== 'default' || metadata.version !== 1 || !metadata.envelope) {
       throw new Error('فراداده صندوق رمز‌شده پیدا نشد یا معتبر نیست.');
+    }
+    if (metadata.primaryStorage?.mode === 'encrypted-v1') {
+      throw new Error('مخزن رمز‌شده اکنون منبع اصلی است؛ همگام‌سازی از نسخه قدیمی برای جلوگیری از بازنویسی داده‌های جدید متوقف شد.');
     }
 
     const startedAt = new Date().toISOString();
