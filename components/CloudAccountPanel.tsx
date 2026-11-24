@@ -33,7 +33,9 @@ export default function CloudAccountPanel() {
     try {
       const result = await authClient.phoneNumber.verify({ phoneNumber: phone.trim(), code: code.trim() });
       if (result.error) throw new Error(result.error.message || 'کد تأیید معتبر نیست.');
-      setMessage('شماره تأیید شد و ورود ابری انجام شد. اتصال دفترهای محلی به همگام‌سازی ابری در مرحله بعدی فعال می‌شود.');
+      setMessage('شماره تأیید شد و ورود ابری انجام شد.');
+      window.location.assign('/account');
+
     } catch (error) { setMessage(error instanceof Error ? error.message : 'تأیید شماره انجام نشد.'); }
     finally { setBusy(false); }
   }
@@ -46,7 +48,10 @@ export default function CloudAccountPanel() {
         : await authClient.signIn.email({ email: email.trim(), password });
       if (result.error) throw new Error(result.error.message || 'عملیات حساب انجام نشد.');
       setMessage(emailFlow === 'sign-up' ? 'حساب ایجاد شد. برای تأیید ایمیل، صندوق ورودی را بررسی کنید.' : 'ورود انجام شد.');
-      if (emailFlow === 'sign-in') setMessage('ورود ابری انجام شد. اتصال دفترهای محلی به همگام‌سازی ابری در مرحله بعدی فعال می‌شود.');
+      if (emailFlow === 'sign-in') {
+        setMessage('ورود انجام شد؛ در حال انتقال به پنل کاربری…');
+        window.location.assign('/account');
+      }
     } catch (error) { setMessage(error instanceof Error ? error.message : 'عملیات حساب انجام نشد.'); }
     finally { setBusy(false); }
   }
