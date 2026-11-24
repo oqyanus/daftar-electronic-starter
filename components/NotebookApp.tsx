@@ -81,6 +81,7 @@ export default function NotebookApp() {
   const [pages, setPages] = useState<NotebookPage[]>([]);
   const [activePage, setActivePage] = useState<NotebookPage | null>(null);
   const activePageRef = useRef<NotebookPage | null>(null);
+  const preferredPageIdRef = useRef<string | null>(null);
   activePageRef.current = activePage;
   const [search, setSearch] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -461,12 +462,23 @@ export default function NotebookApp() {
 
   useEffect(() => {
     if (!activeNotebook) { setPages([]); setActivePage(null); return; }
-    listPages(activeNotebook.id).then((items) => {
+    let cancelled = false;
+    const notebookId = activeNotebook.id;
+    const preferredPageId = preferredPageIdRef.current;
+    preferredPageIdRef.current = null;
+    listPages(notebookId).then((items) => {
+      if (cancelled) return;
       setPages(items);
-      const preferred = items.find((page) => page.id === activeNotebook.lastPageId) ?? items[0] ?? null;
+      const preferred = items.find((page) => page.id === preferredPageId)
+        ?? items.find((page) => page.id === activeNotebook.lastPageId)
+        ?? items[0]
+        ?? null;
       setActivePage(preferred);
-    }).catch(() => setStatus('خطا در بارگذاری صفحه'));
-  }, [activeNotebook?.id]); // load pages only when the selected notebook changes
+    }).catch(() => {
+      if (!cancelled) setStatus('بارگذاری صفحه‌های این دفتر ناموفق بود؛ اطلاعات ذخیره‌شده حذف نشده‌اند.');
+    });
+    return () => { cancelled = true; };
+  }, [activeNotebook?.id]); // one cancellable page load per notebook selection
 
   // Upgrade older plain-text pages to the rich editor when opened so A4 pagination
   // and formatted Word paste behave consistently without losing existing text/images.
@@ -702,11 +714,19 @@ export default function NotebookApp() {
 
   async function openNotebook(notebook: Notebook, preferredPageId?: string) {
     if (activePage && activeNotebook?.id !== notebook.id) await flushPage(activePage);
-    setActiveNotebook(notebook);
-    const items = await listPages(notebook.id);
-    setPages(items);
-    setActivePage(items.find((page) => page.id === preferredPageId) ?? items.find((page) => page.id === notebook.lastPageId) ?? items[0] ?? null);
     setMode('text');
+    if (activeNotebook?.id === notebook.id) {
+      // Re-selecting a page in the already-open notebook must not rely on the
+      // notebook-change effect, because its dependency has not changed.
+      const items = await listPages(notebook.id);
+      setPages(items);
+      setActivePage(items.find((page) => page.id === preferredPageId) ?? items.find((page) => page.id === notebook.lastPageId) ?? items[0] ?? null);
+      return;
+    }
+    preferredPageIdRef.current = preferredPageId ?? null;
+    setPages([]);
+    setActivePage(null);
+    setActiveNotebook(notebook);
   }
 
   async function closeNotebook() {
