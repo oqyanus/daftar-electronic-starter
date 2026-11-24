@@ -41,7 +41,7 @@ function webCrypto(): Crypto {
   return globalThis.crypto;
 }
 
-function toBase64(bytes: Uint8Array): string {
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {\n  const buffer = new ArrayBuffer(bytes.byteLength);\n  new Uint8Array(buffer).set(bytes);\n  return buffer;\n}\n\nfunction toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
@@ -65,7 +65,7 @@ async function deriveWrappingKey(passphrase: string, salt: Uint8Array, iteration
   const crypto = webCrypto();
   const material = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: toArrayBuffer(salt), iterations, hash: 'SHA-256' },
     material,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -82,7 +82,7 @@ export async function createLocalVaultKey(passphrase: string): Promise<{ key: Cr
   try {
     const wrappingKey = await deriveWrappingKey(passphrase, salt, LOCAL_VAULT_KDF_ITERATIONS);
     const wrapped = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv: wrappingIv, additionalData: KEY_WRAP_AAD, tagLength: 128 },
+      { name: 'AES-GCM', iv: toArrayBuffer(wrappingIv), additionalData: toArrayBuffer(KEY_WRAP_AAD), tagLength: 128 },
       wrappingKey,
       rawDataKey,
     );
@@ -142,7 +142,7 @@ export async function encryptLocalRecord<T>(
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plaintext = encoder.encode(JSON.stringify(value));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: recordAad(context), tagLength: 128 },
+    { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(recordAad(context)), tagLength: 128 },
     key,
     plaintext,
   );
