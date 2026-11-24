@@ -314,7 +314,7 @@ test('interactive local account and admin panels are development-only and isolat
   assert.match(panel, /گزارش فعالیت/);
   assert.match(panel, /درگاه پرداخت متصل نیست/);
   assert.match(panel, /همگام‌سازی ابری/);
-  assert.match(panel, /فقط در همین مرورگر ذخیره می‌شود/);
+  assert.match(panel, /فقط در همین مرورگر ذخیره می‌شوند/);
   assert.match(accountLayout, /devPanelEnabled\(\)/);
   assert.match(accountLayout, /InteractiveLocalPanel panel="account"/);
   assert.match(adminLayout, /devPanelEnabled\(\)/);
