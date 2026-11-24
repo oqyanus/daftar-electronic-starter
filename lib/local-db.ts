@@ -291,7 +291,7 @@ export async function restoreTrash(recordId: string) {
   if (key) {
     const record = await readEncryptedRecord<TrashRecord>(db, 'trash', recordId, key);
     if (!record) return;
-    const writes: Array<{ store: LocalRecordContext['store']; value: { id: string } }> = [];
+    const writes: Array<{ store: LocalRecordContext['store']; value: VaultRecordValue }> = [];
     if (record.kind === 'notebook') {
       const payload = record.payload as { notebook: Notebook; pages: NotebookPage[] };
       writes.push({ store: 'notebooks', value: payload.notebook });
