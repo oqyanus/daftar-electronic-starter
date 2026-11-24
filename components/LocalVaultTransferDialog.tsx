@@ -8,9 +8,10 @@ import {
   type LocalVaultCopyStatus,
   type LocalVaultMigrationProgress,
   enableEncryptedLocalVaultPrimaryStorage,
-  getLocalVaultPrimaryMode,
+  
 } from '@/lib/local-vault-migration';
 import { exportLocalVaultArchive, importLocalVaultArchive } from '@/lib/local-vault-archive';
+import { unlockLocalVault } from '@/lib/local-vault-storage';
 
 type Props = {
   onClose: () => void;
@@ -39,6 +40,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
   const [restored, setRestored] = useState<number | null>(null);
   const [primaryMode, setPrimaryMode] = useState<'legacy' | 'activating' | 'encrypted-v1'>('legacy');
   const [activationPassphrase, setActivationPassphrase] = useState('');
+  const [activationConfirmation, setActivationConfirmation] = useState('');
   const [otherTabsClosed, setOtherTabsClosed] = useState(false);
   const [activationError, setActivationError] = useState('');
   const [activationSuccess, setActivationSuccess] = useState(false);
@@ -72,6 +74,8 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       // Refresh the encrypted snapshot from the current local notebooks and verify it.
       if (primaryMode !== 'encrypted-v1') {
         await copyLegacyStoresToEncryptedVault(exportPassphrase, 20, setProgress);
+      } else {
+        await unlockLocalVault(exportPassphrase);
       }
       const archive = await exportLocalVaultArchive();
       const blob = new Blob([JSON.stringify(archive)], { type: 'application/json;charset=utf-8' });
@@ -106,6 +110,10 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       setActivationError('عبارت بازیابی باید دست‌کم ۸ نویسه داشته باشد.');
       return;
     }
+    if (!status?.configured && activationPassphrase !== activationConfirmation) {
+      setActivationError('تکرار عبارت بازیابی با عبارت اصلی یکسان نیست.');
+      return;
+    }
     if (!otherTabsClosed) {
       setActivationError('برای جلوگیری از تغییر هم‌زمان داده‌ها، ابتدا همه زبانه‌های دیگر داپ را ببندید.');
       return;
@@ -119,6 +127,7 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
       setStatus(nextStatus);
       setPrimaryMode(nextStatus.primaryMode);
       setActivationPassphrase('');
+      setActivationConfirmation('');
       setActivationSuccess(true);
     } catch (cause) {
       setActivationError(cause instanceof Error ? cause.message : 'فعال‌سازی ذخیره‌سازی رمز‌شده ناموفق بود.');
@@ -238,9 +247,13 @@ export default function LocalVaultTransferDialog({ onClose, beforeStart }: Props
                 <span>اطلاعات قدیمی حذف نمی‌شود و به‌صورت نسخه بازیابی بدون تغییر باقی می‌ماند. بنابراین تا زمان پاک‌سازی جداگانه و مجازِ نسخه قدیمی، این مرحله به معنی رمزنگاری کامل تمام نسخه‌های اطلاعات روی دیسک نیست.</span>
               </div>
               <label className="vault-copy-field">
-                <span><KeyRound size={15}/>عبارت بازیابی صندوق رمز‌شده</span>
+                <span><KeyRound size={15}/>{status?.configured ? 'عبارت بازیابی صندوق رمز‌شده' : 'انتخاب عبارت بازیابی صندوق'}</span>
                 <input type="password" value={activationPassphrase} onChange={(event) => setActivationPassphrase(event.target.value)} autoComplete="current-password" minLength={8} disabled={busy !== null} placeholder="عبارت بازیابی صندوق را وارد کنید"/>
               </label>
+              {!status?.configured && <label className="vault-copy-field">
+                <span><KeyRound size={15}/>تکرار عبارت بازیابی</span>
+                <input type="password" value={activationConfirmation} onChange={(event) => setActivationConfirmation(event.target.value)} autoComplete="new-password" minLength={8} disabled={busy !== null} placeholder="عبارت را دوباره وارد کنید"/>
+              </label>}
               <label className="vault-transfer-confirm">
                 <input type="checkbox" checked={otherTabsClosed} onChange={(event) => setOtherTabsClosed(event.target.checked)} disabled={busy !== null}/>
                 <span>همه زبانه‌ها و پنجره‌های دیگر داپ در این مرورگر بسته شده‌اند؛ فقط همین پنجره باز است.</span>
