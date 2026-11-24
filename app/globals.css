@@ -1736,3 +1736,115 @@ body::before {
 .daap-dev-login-back:hover{color:#ffdfa0;}
 @media(max-width:950px){.daap-dev-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:560px){.daap-dev-shell{padding:16px 12px;}.daap-dev-header{align-items:flex-start;}.daap-dev-brand{gap:11px;}.daap-dev-logo{width:54px;height:54px;border-radius:15px;}.daap-dev-brand h1{font-size:19px;}.daap-dev-welcome{padding:17px;margin-top:18px;}.daap-dev-grid{grid-template-columns:1fr;gap:10px;}.daap-dev-card{min-height:unset;padding:15px;}.daap-dev-card p{min-height:unset;}.daap-dev-footer{flex-direction:column;}.daap-dev-login-card{padding:24px 19px;}}
+
+/* Phase 5.1 — explicit, non-destructive encrypted-copy dialog. */
+.vault-copy-modal {
+  width: min(100%, 560px);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+}
+.vault-copy-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vault-copy-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 1px solid rgba(132,178,224,.3);
+  border-radius: 9px;
+  background: rgba(8,30,64,.72);
+  color: #d9e9fb;
+}
+.vault-copy-close:disabled { opacity: .45; cursor: wait; }
+.vault-copy-notice,
+.vault-copy-existing,
+.vault-copy-verified,
+.vault-copy-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(112,190,160,.3);
+  border-radius: 11px;
+  background: rgba(20,108,83,.13);
+  color: #c8f1dc;
+  font-size: 10px;
+  line-height: 1.9;
+}
+.vault-copy-notice svg,
+.vault-copy-verified svg,
+.vault-copy-success svg { flex: 0 0 auto; color: #83e0b5; }
+.vault-copy-existing {
+  flex-direction: column;
+  gap: 3px;
+  border-color: rgba(231,190,103,.3);
+  background: rgba(178,126,38,.12);
+  color: #f6e4b7;
+}
+.vault-copy-existing span { color: #cbd9e9; }
+.vault-copy-verified {
+  border-color: rgba(112,190,160,.3);
+  background: rgba(20,108,83,.13);
+}
+.vault-copy-form { display: flex; flex-direction: column; gap: 10px; }
+.vault-copy-field { display: flex; flex-direction: column; gap: 7px; color: #e7effb; font-size: 10px; }
+.vault-copy-field>span { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.vault-copy-field>span svg { color: #f0ca79; }
+.vault-copy-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(135,181,226,.38);
+  border-radius: 9px;
+  outline: none;
+  background: rgba(3,18,40,.72);
+  color: #f3f7ff;
+  font: 13px Tahoma,Arial,sans-serif;
+  text-align: left;
+  direction: ltr;
+}
+.vault-copy-field input:focus { border-color: #e8c36c; box-shadow: 0 0 0 3px rgba(232,195,108,.12); }
+.vault-copy-field input:disabled { opacity: .6; }
+.vault-copy-hint { margin: 0!important; color: #b9cde4!important; font-size: 9px!important; line-height: 2!important; }
+.vault-copy-error {
+  margin: 0!important;
+  padding: 9px 11px;
+  border: 1px solid rgba(255,112,112,.35);
+  border-radius: 9px;
+  background: rgba(146,37,37,.2);
+  color: #ffc0c0!important;
+  font-size: 10px!important;
+  line-height: 1.9!important;
+}
+.vault-copy-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid rgba(131,181,232,.3);
+  border-radius: 10px;
+  background: rgba(5,22,49,.55);
+  color: #e7f1ff;
+}
+.vault-copy-progress>div:first-child { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.vault-copy-progress b { color: #ffdfa0; font-size: 10px; }
+.vault-copy-progress span { color: #b9cee5; font-size: 9px; }
+.vault-copy-progress-track { height: 7px; overflow: hidden; border-radius: 999px; background: rgba(160,187,218,.2); }
+.vault-copy-progress-track>span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#69d9ad,#f0cf77); transition: width .2s ease; }
+.vault-copy-success { align-items: center; border-color: rgba(94,219,158,.42); background: rgba(28,135,89,.2); }
+.vault-copy-success span { display: flex; flex-direction: column; gap: 3px; }
+.vault-copy-success b { color: #a1f0c3; font-size: 11px; }
+.vault-copy-success small { color: #d0e8dd; font-size: 9px; line-height: 1.9; }
+.vault-copy-modal .modal-actions { flex-wrap: wrap; }
+.vault-copy-button { border-color: rgba(178,145,76,.38); }
+@media(max-width:560px) {
+  .vault-copy-modal { padding: 17px; }
+  .vault-copy-progress>div:first-child { align-items: flex-start; flex-direction: column; }
+}
