@@ -1848,3 +1848,62 @@ body::before {
   .vault-copy-modal { padding: 17px; }
   .vault-copy-progress>div:first-child { align-items: flex-start; flex-direction: column; }
 }
+
+
+
+/* Interactive local account/admin panels — development-only data */
+.daap-interactive-panel .daap-dev-card{min-width:0}
+.daap-interactive-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.daap-interactive-switch{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid rgba(232,195,108,.42);border-radius:10px;background:rgba(9,34,62,.65);color:#f1d58e;text-decoration:none;font-size:11px}
+.daap-interactive-warning{display:flex;align-items:flex-start;gap:9px;margin:18px 0 12px;padding:12px 14px;border:1px solid rgba(232,195,108,.35);border-radius:12px;background:rgba(154,111,35,.12);color:#f2dfb2;font-size:10px;line-height:1.9}
+.daap-interactive-warning svg{flex:0 0 auto;color:#f1cd7d}
+.daap-interactive-message{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;padding:11px 13px;border:1px solid rgba(92,215,173,.38);border-radius:10px;background:rgba(17,128,91,.16);color:#a8f1d2;font-size:11px}
+.daap-interactive-message.is-error{border-color:rgba(255,123,123,.4);background:rgba(154,37,48,.18);color:#ffc0c0}
+.daap-interactive-message button{border:0;background:transparent;color:inherit;font-size:18px;cursor:pointer}
+.daap-interactive-tabs{display:flex;gap:7px;overflow:auto;padding:6px 0 16px}
+.daap-interactive-tabs button{flex:0 0 auto;border:1px solid rgba(177,209,240,.2);border-radius:9px;background:rgba(8,28,53,.62);color:#c9dbef;padding:9px 13px;font-size:10px;cursor:pointer}
+.daap-interactive-tabs button.active{border-color:#f0d18a;background:linear-gradient(135deg,#f2d995,#c7953f);color:#152943;font-weight:800}
+.daap-interactive-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:11px;margin:0 0 14px}
+.daap-interactive-stats article{padding:15px;border:1px solid rgba(193,219,245,.18);border-radius:13px;background:linear-gradient(145deg,rgba(25,63,100,.94),rgba(9,31,57,.95))}
+.daap-interactive-stats small{display:block;color:#b5cbe2;font-size:10px}
+.daap-interactive-stats b{display:block;margin-top:7px;color:#f3d58d;font-size:22px}
+.daap-interactive-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.daap-interactive-row,.daap-interactive-record{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 2px;border-bottom:1px solid rgba(201,222,243,.13);color:#e8f1fc;font-size:11px}
+.daap-interactive-row:last-child,.daap-interactive-record:last-child{border-bottom:0}
+.daap-interactive-record>div{display:flex;min-width:150px;flex:1;flex-direction:column;gap:4px}
+.daap-interactive-record b{color:#f2d58e;font-size:11px}
+.daap-interactive-record small{color:#a9bfd9;font-size:9px}
+.daap-local-state{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid rgba(138,179,222,.25);border-radius:999px;background:rgba(100,133,169,.12);color:#cbdcf0;font-size:9px;white-space:nowrap}
+.daap-local-state.state-active{border-color:rgba(93,222,171,.35);background:rgba(28,137,93,.16);color:#98efc7}
+.daap-local-state.state-pending{border-color:rgba(238,195,104,.38);background:rgba(171,124,37,.14);color:#f1d793}
+.daap-local-state.state-rejected,.daap-local-state.state-cancelled,.daap-local-state.state-suspended{border-color:rgba(255,132,132,.3);background:rgba(159,49,59,.15);color:#ffc0c0}
+.daap-interactive-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:13px 0;padding:13px;border:1px solid rgba(191,219,247,.16);border-radius:12px;background:rgba(4,21,42,.35)}
+.daap-interactive-form label{display:flex;flex-direction:column;gap:6px;min-width:0;color:#c9d9ec;font-size:10px}
+.daap-interactive-form input,.daap-interactive-form textarea,.daap-interactive-form select,.daap-interactive-record select{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid rgba(152,189,226,.3);border-radius:8px;background:#071d38;color:#f1f6ff;font:11px Tahoma,Arial,sans-serif}
+.daap-interactive-form button,.daap-interactive-record button,.daap-interactive-table button,.daap-interactive-plan-grid button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #e1b85f;border-radius:8px;background:linear-gradient(135deg,#f3d995,#c7953e);color:#172c45;padding:9px 12px;font-size:10px;font-weight:800;cursor:pointer}
+.daap-interactive-form .wide{grid-column:1/-1}
+.daap-interactive-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.daap-interactive-record button{padding:7px 10px}
+.daap-interactive-record button.danger,.daap-interactive-table button.danger{border-color:rgba(246,121,121,.4);background:rgba(157,43,52,.24);color:#ffc3c3}
+.daap-interactive-table{width:100%;overflow:auto;margin-top:12px}
+.daap-interactive-table table{width:100%;min-width:720px;border-collapse:collapse;font-size:10px}
+.daap-interactive-table th,.daap-interactive-table td{padding:11px 9px;border-bottom:1px solid rgba(198,220,243,.15);text-align:right;color:#deebf9;white-space:nowrap}
+.daap-interactive-table th{color:#f0d38c;background:rgba(255,255,255,.04)}
+.daap-interactive-table button{margin:2px;padding:6px 8px}
+.daap-interactive-table button+button{border-color:rgba(148,190,235,.3);background:rgba(28,69,111,.7);color:#d9eafe}
+.daap-interactive-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin-top:10px}
+.daap-interactive-plan-grid article{padding:16px;border:1px solid rgba(181,210,240,.2);border-radius:13px;background:linear-gradient(145deg,rgba(19,58,96,.9),rgba(7,26,50,.9))}
+.daap-interactive-plan-grid article>small{color:#75dfcb;font-size:10px}
+.daap-interactive-plan-grid h3{color:#f3d58d;font-size:14px}
+.daap-interactive-plan-grid p,.daap-interactive-plan-grid li{color:#c4d6e9;font-size:10px;line-height:1.9}
+.daap-interactive-plan-grid article>b{display:block;color:#fff0be;font-size:12px}
+.daap-interactive-plan-grid ul{padding-right:17px;min-height:40px}
+.daap-interactive-plan-grid button:disabled{opacity:.45;cursor:not-allowed}
+.daap-interactive-lock{display:flex;align-items:flex-start;gap:11px;margin:10px 0;padding:13px;border:1px solid rgba(169,203,235,.17);border-radius:11px;background:rgba(4,22,43,.38);color:#8fe5d5}
+.daap-interactive-lock>div{display:flex;flex-direction:column;gap:5px}
+.daap-interactive-lock b{color:#f3d58e;font-size:11px}
+.daap-interactive-lock span{color:#bfd1e5;font-size:10px;line-height:1.9}
+.daap-interactive-empty{padding:12px;color:#a9bfd7;font-size:10px;line-height:1.9}
+.daap-interactive-note{color:#a9bfd7;font-size:9px;line-height:1.9}
+.daap-interactive-link{display:inline-flex;align-items:center;gap:7px;margin-top:10px;color:#f0d48e;text-decoration:none;font-size:11px}
+@media(max-width:760px){.daap-interactive-two{grid-template-columns:1fr}.daap-interactive-form,.daap-interactive-form-grid{grid-template-columns:1fr}.daap-interactive-form .wide{grid-column:auto}.daap-interactive-actions{align-items:flex-end;flex-direction:column}}
