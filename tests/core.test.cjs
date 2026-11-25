@@ -1138,6 +1138,8 @@ test('account dashboard supports secure password change or first password creati
   const setPasswordRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/password/set/route.ts'), 'utf8');
   assert.match(accountPage, /hasCredentialPassword/);
   assert.match(accountPage, /hasPassword=\{hasPassword\}/);
+  assert.match(dashboard, /hasPassword = true/);
+  assert.match(dashboard, /hasPassword\?: boolean/);
   assert.match(dashboard, /authClient\.changePassword/);
   assert.match(dashboard, /revokeOtherSessions: true/);
   assert.match(dashboard, /current-password/);
