@@ -32,7 +32,18 @@ type PreviewResponse = {
   rows: PreviewRow[];
   smsDeliveryConfigured: boolean;
   accountCreationFeatureEnabled: boolean;
-  canCreateAccounts: false;
+  bulkInvitationConfigured: boolean;
+  canCreateAccounts: boolean;
+};
+
+type ExecutionSummary = {
+  totalRows: number;
+  createdCount: number;
+  invitedCount: number;
+  retriedInvitations: number;
+  skippedCount: number;
+  failedCount: number;
+  smsFailedCount: number;
 };
 
 function formatDate(value: string): string {
@@ -56,6 +67,7 @@ export default function AdminBulkImport({
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [executionSummary, setExecutionSummary] = useState<ExecutionSummary | null>(null);
 
   async function selectFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -66,6 +78,7 @@ export default function AdminBulkImport({
     setError('');
     setMessage('');
     setPreview(null);
+    setExecutionSummary(null);
     setFileName(file.name);
     try {
       const parsed = await parseXlsxImportFile(file);
@@ -92,6 +105,54 @@ export default function AdminBulkImport({
     }
   }
 
+  async function executeImport() {
+    if (!preview || !preview.canCreateAccounts || busy) return;
+    const validCount = preview.summary.validRows;
+    if (validCount < 1) {
+      setError('هیچ ردیف آماده‌ای برای اجرا وجود ندارد.');
+      return;
+    }
+    const confirmed = window.confirm(
+      `برای ${numberFa(validCount)} شماره موبایل حساب ایجاد شود و پیام دعوت OTP ارسال شود؟ رمز عبور یا کد ورود در پیامک ارسال نمی‌شود.`
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/imports/execute', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName,
+          rows: preview.rows.map((row) => ({
+            name: row.name,
+            mobile: row.phoneNumber || row.inputMobile,
+            email: row.email || undefined,
+            rowNumber: row.rowNumber,
+          })),
+        }),
+      });
+      const result: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = result && typeof result === 'object' && typeof (result as Record<string, unknown>).error === 'string'
+          ? (result as { error: string }).error
+          : 'اجرای ورود گروهی انجام نشد.';
+        throw new Error(detail);
+      }
+      const data = result as { message: string; summary: ExecutionSummary };
+      setExecutionSummary(data.summary);
+      setMessage(data.message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'اجرای ورود گروهی انجام نشد.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="daap-panel-import">
       <section className="daap-panel-card">
@@ -99,7 +160,7 @@ export default function AdminBulkImport({
         <p className="daap-panel-muted">فایل .xlsx را بارگذاری کن. ستون‌های «نام» و «شماره موبایل» الزامی‌اند و ستون «ایمیل» اختیاری است. فایل‌های قدیمی .xls پشتیبانی نمی‌شوند؛ آن‌ها را ابتدا با Excel به .xlsx تبدیل کن.</p>
         <div className="daap-panel-import-readiness">
           <span><ShieldCheck size={17}/> وضعیت پیامک: {smsDeliveryConfigured ? 'ارائه‌دهنده پیامک پیکربندی شده است' : 'ارائه‌دهنده پیامک هنوز پیکربندی نشده است'}</span>
-          <small>این مرحله فقط پیش‌نمایش می‌سازد؛ هیچ حسابی ایجاد نمی‌کند و هیچ پیامکی نمی‌فرستد.</small>
+          <small>حساب‌ها فقط پس از تأیید مدیر ساخته می‌شوند. پیامک فقط راه ورود با کد یک‌بارمصرف را اعلام می‌کند؛ رمز و کد ورود در پیام دعوت قرار نمی‌گیرند.</small>
         </div>
         <label className="daap-panel-import-file">
           <UploadCloud size={20}/>
@@ -126,7 +187,18 @@ export default function AdminBulkImport({
               <article><small>تکراری</small><strong>{numberFa(preview.summary.duplicateRows)}</strong></article>
               <article><small>نامعتبر</small><strong>{numberFa(preview.summary.invalidRows)}</strong></article>
             </div>
-            <p className="daap-panel-muted">ردیف‌های آماده هنوز حساب کاربری نیستند. ساخت حساب، دعوت پیامکی و الزام تغییر رمز اولیه در این مرحله اجرا نمی‌شود.</p>
+            <p className="daap-panel-muted">ردیف‌های آماده هنوز حساب نیستند. پس از تأیید مدیر، حساب‌ها ساخته می‌شوند؛ کاربران با کد یک‌بارمصرف موبایل وارد می‌شوند و سپس رمز شخصی می‌سازند.</p>
+            {preview.canCreateAccounts ? (
+              <button type="button" className="daap-panel-action" onClick={() => void executeImport()} disabled={busy || preview.summary.validRows < 1}>
+                {busy ? 'در حال ایجاد حساب و ارسال دعوت…' : `ایجاد حساب و ارسال دعوت برای ${numberFa(preview.summary.validRows)} نفر`}
+              </button>
+            ) : (
+              <p className="daap-panel-muted">اجرای واقعی تا زمان فعال‌سازی «bulk_user_import_enabled» و پیکربندی قالب پیامک دعوت غیرفعال است.</p>
+            )}
+            {executionSummary && <div className="daap-panel-message" role="status">
+              ایجاد حساب: {numberFa(executionSummary.createdCount)} · دعوت ارسال‌شده: {numberFa(executionSummary.invitedCount)} · ارسال ناموفق: {numberFa(executionSummary.smsFailedCount)} · رد/تکراری: {numberFa(executionSummary.skippedCount)}
+              {executionSummary.smsFailedCount > 0 && ' · برای ارسال مجدد دعوت، همان فایل را دوباره بارگذاری و پیش‌نمایش کن.'}
+            </div>}
             <div className="daap-panel-table-wrap">
               <table className="daap-panel-table">
                 <thead><tr><th>ردیف</th><th>نام</th><th>شماره موبایل</th><th>ایمیل</th><th>نتیجه</th><th>توضیح</th></tr></thead>
