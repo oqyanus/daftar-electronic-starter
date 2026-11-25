@@ -64,9 +64,13 @@ const reportNumber = (report: Record<string, unknown>, key: string): number => {
 export default function AdminBulkImport({
   imports,
   smsDeliveryConfigured,
+  bulkInvitationConfigured,
+  bulkImportEnabled,
 }: {
   imports: ImportHistory[];
   smsDeliveryConfigured: boolean;
+  bulkInvitationConfigured: boolean;
+  bulkImportEnabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [fileName, setFileName] = useState('');
@@ -74,6 +78,48 @@ export default function AdminBulkImport({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [executionSummary, setExecutionSummary] = useState<ExecutionSummary | null>(null);
+  const [featureEnabled, setFeatureEnabled] = useState(bulkImportEnabled);
+  const [featureBusy, setFeatureBusy] = useState(false);
+
+  async function toggleBulkImport() {
+    const nextValue = !featureEnabled;
+    if (nextValue && !bulkInvitationConfigured) {
+      setError('تا زمان پیکربندی پایگاه داده، احراز هویت، وب‌هوک پیامک و قالب دعوت، ورود گروهی فعال نمی‌شود.');
+      return;
+    }
+    if (nextValue && !window.confirm('ورود گروهی کاربران فعال شود؟ پس از آماده‌شدن پیش‌نمایش، ساخت حساب و ارسال دعوت OTP با تأیید جداگانه مدیر انجام خواهد شد.')) {
+      return;
+    }
+
+    setFeatureBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'bulk_user_import_enabled', value: nextValue }),
+      });
+      const result: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = result && typeof result === 'object' && typeof (result as Record<string, unknown>).error === 'string'
+          ? (result as { error: string }).error
+          : 'ذخیره وضعیت ورود گروهی انجام نشد.';
+        throw new Error(detail);
+      }
+      setFeatureEnabled(nextValue);
+      setPreview((current) => current
+        ? { ...current, accountCreationFeatureEnabled: nextValue, canCreateAccounts: nextValue && current.bulkInvitationConfigured }
+        : current);
+      setMessage(nextValue ? 'ورود گروهی فعال شد؛ اجرای هر فایل همچنان نیازمند تأیید جداگانه است.' : 'ورود گروهی متوقف شد؛ داده‌ها و گزارش‌های قبلی حذف نمی‌شوند.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تغییر وضعیت ورود گروهی انجام نشد.');
+    } finally {
+      setFeatureBusy(false);
+    }
+  }
 
   async function selectFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -166,7 +212,13 @@ export default function AdminBulkImport({
         <p className="daap-panel-muted">فایل .xlsx را بارگذاری کن. ستون‌های «نام» و «شماره موبایل» الزامی‌اند و ستون «ایمیل» اختیاری است. فایل‌های قدیمی .xls پشتیبانی نمی‌شوند؛ آن‌ها را ابتدا با Excel به .xlsx تبدیل کن.</p>
         <div className="daap-panel-import-readiness">
           <span><ShieldCheck size={17}/> وضعیت پیامک: {smsDeliveryConfigured ? 'ارائه‌دهنده پیامک پیکربندی شده است' : 'ارائه‌دهنده پیامک هنوز پیکربندی نشده است'}</span>
-          <small>حساب‌ها فقط پس از تأیید مدیر ساخته می‌شوند. پیامک فقط راه ورود با کد یک‌بارمصرف را اعلام می‌کند؛ رمز و کد ورود در پیام دعوت قرار نمی‌گیرند.</small>
+          <span>آمادگی دعوت گروهی: {bulkInvitationConfigured ? 'پایگاه داده، احراز هویت و قالب دعوت آماده‌اند' : 'تنظیمات کامل نشده است'}</span>
+          <span>وضعیت ورود گروهی: {featureEnabled ? 'فعال' : 'متوقف'}</span>
+          <button type="button" className="daap-panel-action" onClick={() => void toggleBulkImport()} disabled={featureBusy || (!featureEnabled && !bulkInvitationConfigured)}>
+            {featureBusy ? 'در حال ذخیره…' : featureEnabled ? 'توقف ورود گروهی' : 'فعال‌سازی ورود گروهی'}
+          </button>
+          <small>فعال‌سازی این گزینه به‌تنهایی حسابی ایجاد نمی‌کند. ساخت حساب و ارسال هر دسته دعوت، پس از پیش‌نمایش و تأیید جداگانه مدیر انجام می‌شود.</small>
+          <small>هیچ رمز عبور یا کد یک‌بارمصرفی در پیامک ارسال نمی‌شود؛ کاربر با OTP وارد می‌شود و خودش رمز شخصی می‌سازد.</small>
         </div>
         <label className="daap-panel-import-file">
           <UploadCloud size={20}/>
