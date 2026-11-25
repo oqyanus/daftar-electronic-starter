@@ -1,17 +1,49 @@
-import { getPool, isDatabaseConfigured } from '@/lib/server/db';
-import { isCloudAuthConfigured } from '@/lib/server/auth';
+import { getPool } from '@/lib/server/db';
+import { getCloudConfigStatus } from '@/lib/server/cloud-config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const noStore = { 'Cache-Control': 'no-store' };
+
+function readiness(status: ReturnType<typeof getCloudConfigStatus>) {
+  return {
+    auth: status.authReady,
+    emailDelivery: status.emailDeliveryConfigured,
+    smsDelivery: status.smsDeliveryConfigured,
+  };
+}
+
 export async function GET() {
-  if (!isDatabaseConfigured()) {
-    return Response.json({ app: 'DAAP', cloud: 'not_configured' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  const config = getCloudConfigStatus();
+  if (!config.databaseConfigured) {
+    return Response.json(
+      { app: 'DAAP', cloud: 'not_configured', readiness: readiness(config) },
+      { status: 503, headers: noStore },
+    );
   }
+
   try {
     await getPool().query('SELECT 1');
-    return Response.json({ app: 'DAAP', cloud: isCloudAuthConfigured() ? 'ready' : 'needs_auth_configuration', database: 'connected' }, { headers: { 'Cache-Control': 'no-store' } });
+    const cloud = !config.authReady
+      ? 'needs_auth_configuration'
+      : !config.messagingReady
+        ? 'needs_provider_configuration'
+        : 'ready';
+
+    return Response.json(
+      {
+        app: 'DAAP',
+        cloud,
+        database: 'connected',
+        readiness: readiness(config),
+      },
+      { headers: noStore },
+    );
   } catch {
-    return Response.json({ app: 'DAAP', cloud: 'unavailable', database: 'unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    return Response.json(
+      { app: 'DAAP', cloud: 'unavailable', database: 'unavailable', readiness: readiness(config) },
+      { status: 503, headers: noStore },
+    );
   }
 }
