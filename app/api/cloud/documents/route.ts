@@ -141,7 +141,12 @@ export async function GET(request: NextRequest) {
     }
     const items = rows.map(({ id: _id, ...item }) => item);
     return Response.json(
-      { items, nextCursor },
+      {
+        items,
+        nextCursor,
+        // Persist this cursor after processing the page, even when it is the final page.
+        syncCursor: last ? dateCursorFromRow(last) : rawCursor,
+      },
       { headers: noStore },
     );
   } catch {
