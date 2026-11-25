@@ -1,8 +1,10 @@
 import { betterAuth } from 'better-auth';
+import { createAuthMiddleware } from 'better-auth/api';
+import { randomUUID } from 'node:crypto';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { admin, phoneNumber } from 'better-auth/plugins';
 import { getDb, isDatabaseConfigured } from './db';
-import { authSchema } from './schema';
+import { auditLogs, authSchema } from './schema';
 import { getCloudConfigStatus, isSafeWebhookEndpoint, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
 
 function requiredSecret(): string {
@@ -138,6 +140,28 @@ function createAuthInstance() {
         '/phone-number/send-otp': { window: 60, max: 3 },
         '/phone-number/verify': { window: 60, max: 5 },
       },
+    },
+    hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        const createdSession = ctx.context.newSession;
+        if (!createdSession?.user?.id || !createdSession.session?.id) return;
+
+        const authPath = typeof ctx.path === 'string' && /^\/[a-z0-9/_-]{1,80}$/.test(ctx.path)
+          ? ctx.path
+          : 'unknown';
+        try {
+          await getDb().insert(auditLogs).values({
+            id: randomUUID(),
+            actorUserId: createdSession.user.id,
+            action: 'session.created',
+            entityType: 'session',
+            entityId: createdSession.session.id,
+            metadata: { authPath },
+          });
+        } catch {
+          // Sign-in must remain available if audit storage is temporarily unavailable.
+        }
+      }),
     },
     advanced: {
       useSecureCookies: process.env.NODE_ENV === 'production',
