@@ -4,7 +4,6 @@ ALTER TABLE "user"
 
 CREATE UNIQUE INDEX IF NOT EXISTS user_contact_email_uq
   ON "user" (contact_email)
-  WHERE contact_email IS NOT NULL;
 
 INSERT INTO daap_schema_migrations (id)
 VALUES ('0003_user_contact_email')
