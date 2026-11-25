@@ -221,7 +221,7 @@ export async function PUT(request: NextRequest) {
                schema_version = $5,
                client_updated_at = $6::timestamptz,
                deleted_at = $7::timestamptz,
-               server_updated_at = now()
+               server_updated_at = GREATEST(clock_timestamp(), server_updated_at + INTERVAL '1 microsecond')
            WHERE user_id = $1
              AND client_document_id = $2
              AND server_updated_at = $8::timestamptz
