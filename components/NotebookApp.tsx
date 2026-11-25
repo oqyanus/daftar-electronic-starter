@@ -139,6 +139,14 @@ export default function NotebookApp() {
   const [inkRecognitionBusy, setInkRecognitionBusy] = useState(false);
   const [nativeInkAvailable, setNativeInkAvailable] = useState(false);
   const [inkModelStates, setInkModelStates] = useState<Partial<Record<InkRecognitionLanguage, NativeInkModelState>>>({});
+  const selectedInkModelState: NativeInkModelState = inkModelStates[inkLanguage] || 'checking';
+  const inkModelStateLabels: Record<NativeInkModelState, string> = {
+    checking: 'در حال بررسی',
+    'not-downloaded': 'دریافت نشده',
+    downloading: 'در حال دریافت',
+    ready: 'آماده',
+    error: 'خطا در دریافت',
+  };
   const pendingInkRecognitionRef = useRef<string | null>(null);
   const strokeStartedAtRef = useRef(0);
   const [calendarDialog, setCalendarDialog] = useState(false);
@@ -1272,15 +1280,9 @@ export default function NotebookApp() {
                 <button onClick={() => { void askConfirm('پاک‌کردن دست‌نوشته', 'تمام دست‌نوشته این صفحه پاک شود؟').then((confirmed) => { if (confirmed) updatePage({ inkStrokes: [] }, true); }); }} title="پاک‌کردن دست‌نوشته"><Eraser size={15}/></button>
                 <label className="ink-language-control">زبان تشخیص <select value={inkLanguage} onChange={(event) => changeInkLanguage(event.target.value as InkRecognitionLanguage)}><option value="fa">فارسی</option><option value="en-US">English (US)</option></select></label>
                 {nativeInkAvailable && <div className="ink-model-controls">
-                  <small>مدل {inkLanguage === 'fa' ? 'فارسی' : 'انگلیسی'}: {{
-                    checking: 'در حال بررسی',
-                    'not-downloaded': 'دریافت نشده',
-                    downloading: 'در حال دریافت',
-                    ready: 'آماده',
-                    error: 'خطا در دریافت',
-                  }[inkModelStates[inkLanguage] || 'checking']}</small>
-                  <button type="button" className="outline" onClick={downloadSelectedInkModel} disabled={inkModelStates[inkLanguage] === 'downloading' || inkModelStates[inkLanguage] === 'ready'}>
-                    {inkModelStates[inkLanguage] === 'downloading' ? 'در حال دریافت مدل…' : inkModelStates[inkLanguage] === 'ready' ? 'مدل آماده است' : inkModelStates[inkLanguage] === 'error' ? 'تلاش مجدد دریافت مدل' : 'دریافت مدل تشخیص'}
+                  <small>مدل {inkLanguage === 'fa' ? 'فارسی' : 'انگلیسی'}: {inkModelStateLabels[selectedInkModelState]}</small>
+                  <button type="button" className="outline" onClick={downloadSelectedInkModel} disabled={selectedInkModelState === 'downloading' || selectedInkModelState === 'ready'}>
+                    {selectedInkModelState === 'downloading' ? 'در حال دریافت مدل…' : selectedInkModelState === 'ready' ? 'مدل آماده است' : selectedInkModelState === 'error' ? 'تلاش مجدد دریافت مدل' : 'دریافت مدل تشخیص'}
                   </button>
                 </div>}
                 <button type="button" className="outline" onClick={requestInkRecognition} disabled={inkRecognitionBusy || !(activePage.inkStrokes || []).length}><Sparkles size={14}/>{inkRecognitionBusy ? 'در حال تشخیص…' : 'تشخیص دست‌خط'}</button>
