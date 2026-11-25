@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getPanelActor, isPanelAdmin, writePanelAudit } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
-import { currencies } from '@/lib/server/schema';
+import { currencies, currencyExchangeRates } from '@/lib/server/schema';
 
 export async function PATCH(request: Request, context: { params: Promise<{ code: string }> }) {
   try {
@@ -19,14 +19,37 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
       return NextResponse.json({ error: 'وضعیت ارز معتبر نیست.' }, { status: 400 });
     }
     const enabled = (body as { enabled: boolean }).enabled;
-    const rows = await getDb().update(currencies)
-      .set({ enabled, updatedAt: new Date() })
-      .where(eq(currencies.code, code))
-      .returning({ code: currencies.code });
-    if (!rows.length) return NextResponse.json({ error: 'ارز پیدا نشد.' }, { status: 404 });
+    if (code === 'IRR' && !enabled) {
+      return NextResponse.json({ error: 'ریال (IRR) ارز پایه داپ است و غیرفعال نمی‌شود.' }, { status: 400 });
+    }
+
+    const db = getDb();
+    let exists = false;
+    await db.transaction(async (tx) => {
+      const rows = await tx.update(currencies)
+        .set({ enabled, updatedAt: new Date() })
+        .where(eq(currencies.code, code))
+        .returning({ code: currencies.code });
+      exists = rows.length > 0;
+      if (!exists) return;
+
+      // A disabled currency must not leave stale conversion rates usable.
+      if (!enabled) {
+        await tx.update(currencyExchangeRates)
+          .set({ enabled: false })
+          .where(and(
+            or(
+              eq(currencyExchangeRates.baseCurrencyCode, code),
+              eq(currencyExchangeRates.quoteCurrencyCode, code),
+            ),
+            eq(currencyExchangeRates.enabled, true),
+          ));
+      }
+    });
+    if (!exists) return NextResponse.json({ error: 'ارز پیدا نشد.' }, { status: 404 });
 
     await writePanelAudit(actor.id, enabled ? 'currency.enabled' : 'currency.disabled', 'currency', code);
-    return NextResponse.json({ message: enabled ? 'ارز فعال شد.' : 'ارز غیرفعال شد.' });
+    return NextResponse.json({ message: enabled ? 'ارز فعال شد.' : 'ارز غیرفعال شد؛ نرخ‌های تبدیل مرتبط نیز غیرفعال شدند.' });
   } catch {
     return NextResponse.json({ error: 'تغییر وضعیت ارز انجام نشد.' }, { status: 503 });
   }
