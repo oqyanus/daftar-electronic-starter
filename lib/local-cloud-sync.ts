@@ -442,6 +442,7 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
     // Pull once more from the checkpoint so the latest ciphertext is recorded as
     // a conflict immediately instead of leaving an unexplained queued write.
     if (writeConflicts > 0) {
+      const conflictsBeforeRefresh = conflicts;
       let refreshCursor = cursor;
       let completedRefresh = false;
       for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
@@ -472,7 +473,8 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
       if (!completedRefresh) throw new Error('بازخوانی تعارض‌های ابری از حد ایمن بیشتر شد؛ صف محلی محفوظ ماند.');
       // Keep an explicit conflict count even if a server-side race is not visible
       // in the follow-up page (for example, if the competing update was deleted).
-      if (conflicts === 0) conflicts = writeConflicts;
+      const reconciledWriteConflicts = conflicts - conflictsBeforeRefresh;
+      if (reconciledWriteConflicts < writeConflicts) conflicts += writeConflicts - reconciledWriteConflicts;
     }
 
     const lastSyncedAt = new Date().toISOString();
