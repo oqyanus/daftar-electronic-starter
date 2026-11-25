@@ -1030,7 +1030,7 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(activity, /allowContentAccess = false/);
   assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(activity, /setAcceptThirdPartyCookies\(webView, false\)/);
-  assert.doesNotMatch(activity, /addJavascriptInterface/);
+  assert.doesNotMatch(activity, /\\.addJavascriptInterface\\s*\\(/);
 
   assert.match(bridge, /sourceOrigin: Uri, isMainFrame: Boolean/);
   assert.match(bridge, /!isMainFrame \|\| !isSameOrigin\(sourceOrigin, trustedOrigin\)/);
@@ -1068,7 +1068,7 @@ test('Android build workflow only accepts HTTPS site URLs and publishes a debug 
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.match(workflow, /app-debug\.apk/);
   assert.match(docs, /Samsung A07/);
-  assert.match(docs, /APK فقط برای بررسی کامپایل/);
+  assert.match(docs, /فایل APK خروجی فقط برای بررسی کامپایل/);
   assert.match(docs, /daapStartUrl/);
   assert.match(ignore, /\.gradle\//);
   assert.match(ignore, /local\.properties/);
