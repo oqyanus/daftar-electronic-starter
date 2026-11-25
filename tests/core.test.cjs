@@ -1070,6 +1070,10 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   const settingsGradle = fs.readFileSync(path.join(__dirname, '../native/android-app/settings.gradle.kts'), 'utf8');
 
   assert.match(activity, /validateStartUrl\(BuildConfig\.DAAP_START_URL\)/);
+  const splashStyles = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/res/values-v31/styles.xml'), 'utf8');
+  assert.match(activity, /setTheme\(R\.style\.AppTheme\)/);
+  assert.match(splashStyles, /android:windowSplashScreenAnimatedIcon/);
+  assert.doesNotMatch(splashStyles, /android:postSplashScreenTheme/);
   assert.match(activity, /scheme\.equals\("https"/);
   assert.match(activity, /host\.endsWith\("\.invalid"\)/);
   assert.match(activity, /uri\.userInfo != null/);
