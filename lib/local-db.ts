@@ -68,6 +68,8 @@ export type LocalCloudSyncConflict = {
   store: LocalRecordContext['store'];
   recordId: string;
   localRevision: string | null;
+  /** Timestamp of the local ciphertext snapshot used when the conflict was detected. */
+  localUpdatedAt?: string | null;
   remoteEncryptedPayload: string;
   remoteClientUpdatedAt: string;
   remoteServerUpdatedAt: string;
