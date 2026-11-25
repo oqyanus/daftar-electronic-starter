@@ -4,15 +4,22 @@ import { formatCalendarDate } from './dates';
 import { imageToken, plainTextFromInlineContent } from './inline-content';
 import { sanitizeRichHtml } from './rich-html';
 import { getNotebookPaperSize } from './paper-sizes';
+import {
+  isSafeEmbeddedImageDataUrl,
+  normalizeExportFontSize,
+  normalizeExportImageWidth,
+  normalizeExportInkStroke,
+} from './export-utils';
 
 const escapeHtml = (value: string) => value
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
 function strokesSvg(strokes: InkStroke[] = []) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1414" width="100%" height="auto" role="img" aria-label="دست‌نوشته">${strokes.map((stroke) => {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1414" width="100%" height="auto" role="img" aria-label="دست‌نوشته">${strokes.map((source) => {
+    const stroke = normalizeExportInkStroke(source);
     const d = stroke.points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-    return d ? `<path d="${d}" fill="none" stroke="${escapeHtml(stroke.color)}" stroke-width="${Math.max(1, stroke.width)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+    return d ? `<path d="${d}" fill="none" stroke="${escapeHtml(stroke.color)}" stroke-width="${stroke.width}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
   }).join('')}</svg>`;
 }
 
@@ -29,16 +36,16 @@ function renderInlineContent(page: NotebookPage) {
     result += escapeHtml(content.slice(last, match.index)).replaceAll('\n', '<br>');
     const image = imageMap.get(match[1]);
     if (image && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(image.dataUrl)) {
-      const width = Math.min(100, Math.max(15, image.widthPercent ?? 70));
+      const width = normalizeExportImageWidth(image.widthPercent);
       result += `<figure class="inline-image" style="width:${width}%"><img src="${image.dataUrl}" alt="${escapeHtml(image.name)}"><figcaption>${escapeHtml(image.name)}</figcaption></figure>`;
       used.add(image.id);
     }
     last = match.index + match[0].length;
   }
   result += escapeHtml(content.slice(last)).replaceAll('\n', '<br>');
-  const legacyImages = (page.images || []).filter((image) => !used.has(image.id) && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(image.dataUrl));
+  const legacyImages = (page.images || []).filter((image) => !used.has(image.id) && isSafeEmbeddedImageDataUrl(image.dataUrl));
   if (legacyImages.length) {
-    result += legacyImages.map((image) => `<figure class="inline-image" style="width:${Math.min(100, Math.max(15, image.widthPercent ?? 70))}%"><img src="${image.dataUrl}" alt="${escapeHtml(image.name)}"><figcaption>${escapeHtml(image.name)}</figcaption></figure>`).join('');
+    result += legacyImages.map((image) => `<figure class="inline-image" style="width:${normalizeExportImageWidth(image.widthPercent)}%"><img src="${image.dataUrl}" alt="${escapeHtml(image.name)}"><figcaption>${escapeHtml(image.name)}</figcaption></figure>`).join('');
   }
   return result;
 }
@@ -54,7 +61,7 @@ export function createNotebookHtml(notebook: Notebook, pages: NotebookPage[], ca
       <div class="metadata">${page.subject ? `موضوع: ${escapeHtml(page.subject)}` : ''}${page.teacher ? `　 |　 استاد: ${escapeHtml(page.teacher)}` : ''}</div>
       <div class="writing-layout" data-paper-size="${paperSize.id}">
         ${page.inkStrokes?.length ? `<div class="ink">${strokesSvg(page.inkStrokes)}</div>` : ''}
-        <div class="content" style="font-size:${Math.min(24, Math.max(10, page.fontSize || 14))}pt;color:${/^#[0-9a-f]{6}$/i.test(page.textColor || '') ? page.textColor : '#28394c'}">${page.richHtml ? sanitizeRichHtml(page.richHtml) : renderInlineContent(page)}</div>
+        <div class="content" style="font-size:${normalizeExportFontSize(page.fontSize)}pt;color:${/^#[0-9a-f]{6}$/i.test(page.textColor || '') ? page.textColor : '#28394c'}">${page.richHtml !== undefined ? sanitizeRichHtml(page.richHtml) : renderInlineContent(page)}</div>
       </div>
       ${page.transcriptionText ? `<aside class="transcription"><strong>متن تشخیص‌شده:</strong><br>${escapeHtml(page.transcriptionText).replaceAll('\n', '<br>')}</aside>` : ''}
       ${page.comment ? `<aside>یادداشت: ${escapeHtml(page.comment)}</aside>` : ''}
