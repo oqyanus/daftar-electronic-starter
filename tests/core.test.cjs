@@ -815,6 +815,9 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(adminPanel, /isSandbox:boolean/);
   assert.match(adminPanel, /sandbox_approved:'تأیید آزمایشی · بدون دسترسی واقعی'/);
   assert.match(adminPanel, /x\.status==='pending'&&!x\.isSandbox/);
+  assert.match(adminPanel, /تأیید آزمایشی · بدون وجه/);
+  assert.match(adminPanel, /آزمایشی · '\+x\.provider\.slice\(8\)/);
+  assert.match(panelData, /exists \(select 1 from payment_transactions/);
 });
 
 test('contact email migration terminates the unique index statement before recording migration', () => {
