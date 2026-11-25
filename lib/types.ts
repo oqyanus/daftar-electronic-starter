@@ -1,4 +1,5 @@
 export type NotebookPageStyle = 'ruled' | 'ruled-narrow' | 'ruled-wide' | 'grid' | 'dotted' | 'english-two-line' | 'english-three-line' | 'plain';
+export type NotebookPaperSize = 'a4' | 'a5' | 'letter';
 
 export type FormulaDomain = 'ریاضی' | 'فیزیک' | 'شیمی' | 'مهندسی' | 'آمار' | 'مالی' | 'سایر';
 export type FormulaEntry = {
@@ -19,6 +20,8 @@ export type Notebook = {
   color: string;
   /** Writing-paper pattern selected when this notebook is created. Older notebooks default to ruled. */
   pageStyle?: NotebookPageStyle;
+  /** Physical page size selected for screen layout, printing, and document export. Older notebooks default to A4. */
+  paperSize?: NotebookPaperSize;
   createdAt: string;
   updatedAt: string;
   lastPageId?: string;
