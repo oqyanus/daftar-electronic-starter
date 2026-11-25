@@ -91,6 +91,28 @@ test('cloud sync queues ciphertext only, pushes, pulls remote documents and pres
     assert.equal((await getLocalCloudSyncStatus()).conflicts, 1);
     assert.equal((await listNotebooks()).find((item) => item.id === notebook.id).title, 'LOCAL_NEWER_TITLE');
 
+    // If the server changes after the initial pull but before our PUT, the 409
+    // path must immediately re-pull and persist the remote version as a conflict.
+    const racedNotebook = { ...notebook, id: 'sync-race-notebook-02', title: 'LOCAL_RACE_TITLE', updatedAt: '2026-11-25T12:30:00.000Z' };
+    await saveNotebook(racedNotebook);
+    const racedRemote = { ...racedNotebook, title: 'REMOTE_RACE_TITLE', updatedAt: '2026-11-25T12:31:00.000Z' };
+    const racedEnvelope = await encryptLocalRecord(racedRemote, key, { store: 'notebooks', id: racedNotebook.id });
+    const racedDocument = { ...newerRemoteDocument, clientDocumentId: `notebooks:${racedNotebook.id}`, encryptedPayload: JSON.stringify(racedEnvelope), clientUpdatedAt: racedRemote.updatedAt, serverUpdatedAt: '2026-11-25 12:31:00.000001+00' };
+    let racePulls = 0;
+    const raceFetcher = async (_input, init = {}) => {
+      if (init.method === 'PUT') return jsonResponse({ error: 'CLOUD_DOCUMENT_VERSION_CONFLICT' }, 409);
+      racePulls += 1;
+      if (racePulls === 1) return jsonResponse({ items: [], nextCursor: null, checkpointCursor: 'checkpoint-before-race' });
+      return jsonResponse({ items: [racedDocument], nextCursor: null, checkpointCursor: 'checkpoint-after-race' });
+    };
+    const racedResult = await syncLocalCloudDocuments(raceFetcher);
+    assert.equal(racePulls, 2);
+    assert.equal(racedResult.conflicts, 1);
+    db = await getLocalDB();
+    assert.ok(await db.get('cloudSyncConflicts', `notebooks:${racedNotebook.id}`));
+    db.close();
+    db = undefined;
+
     db = await getLocalDB();
     const conflict = await db.get('cloudSyncConflicts', `notebooks:${notebook.id}`);
     assert.ok(conflict);
