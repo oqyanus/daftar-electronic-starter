@@ -225,8 +225,9 @@ async function applyRemoteDocument(
   const localTimestamp = parseRecordUpdatedAt(localValue);
   const remoteTimestamp = Date.parse(remote.clientUpdatedAt) || 0;
 
-  // On a first pairing, preserve a demonstrably newer local copy instead of silently replacing it.
-  if (!knownVersion && localEntry && !remote.deletedAt && localTimestamp > remoteTimestamp) {
+  // On a first pairing, preserve a demonstrably newer local copy, including
+  // when the remote side contains a tombstone, instead of silently replacing it.
+  if (!knownVersion && localEntry && localTimestamp > remoteTimestamp) {
     await queueLocalEntry(db, localEntry, remote.serverUpdatedAt);
     await saveVersion(db, {
       clientDocumentId: remote.clientDocumentId,
