@@ -104,15 +104,20 @@ class MainActivity : Activity() {
                 fileChooserCallback?.onReceiveValue(null)
                 fileChooserCallback = null
                 val activeUrl = view.url
-                if (activeUrl.isNullOrBlank()) {
-                    filePathCallback.onReceiveValue(null)
-                    return false
-                }
-                val activeUri = runCatching { Uri.parse(activeUrl) }.getOrNull()
+                val activeUri = activeUrl?.let { runCatching { Uri.parse(it) }.getOrNull() }
                 val trustedUri = startUri
                 if (activeUri == null || trustedUri == null || !isSameOrigin(activeUri, trustedUri)) {
                     filePathCallback.onReceiveValue(null)
-                    return false
+                    return true
+                }
+                if (
+                    fileChooserParams.isCaptureEnabled
+                    || (fileChooserParams.mode != WebChromeClient.FileChooserParams.MODE_OPEN
+                        && fileChooserParams.mode != WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+                ) {
+                    // Upload-only host: no camera capture, folder selection, or save requests.
+                    filePathCallback.onReceiveValue(null)
+                    return true
                 }
 
                 fileChooserCallback = filePathCallback
@@ -126,7 +131,7 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     fileChooserCallback?.onReceiveValue(null)
                     fileChooserCallback = null
-                    false
+                    true
                 }
             }
 
@@ -171,7 +176,7 @@ class MainActivity : Activity() {
         val selectedUris = if (resultCode == RESULT_OK) {
             runCatching {
                 WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-                    ?.filter { it.scheme.equals("content", ignoreCase = true) }
+                    ?.filter(::isReadableExternalContentUri)
                     ?.toTypedArray()
                     ?.takeIf { it.isNotEmpty() }
             }.getOrNull()
@@ -200,6 +205,20 @@ class MainActivity : Activity() {
             webView.destroy()
         }
         super.onDestroy()
+    }
+
+    private fun isReadableExternalContentUri(uri: Uri): Boolean {
+        if (!uri.scheme.equals("content", ignoreCase = true)) return false
+        val authority = uri.authority ?: return false
+
+        // Never let a third-party picker point the WebView at this app's own
+        // private ContentProvider authorities.
+        if (authority == packageName || authority.startsWith("$packageName.")) return false
+
+        // Verify that the returned provider actually grants readable content.
+        return runCatching {
+            contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
     }
 
     private fun validateStartUrl(raw: String): Uri? {
