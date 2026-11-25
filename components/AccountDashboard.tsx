@@ -38,6 +38,11 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [passwordMessage, setPasswordMessage] = useState('');
+  const [sessions, setSessions] = useState<Array<{ id: string; userAgent: string | null; createdAt: string; updatedAt: string; expiresAt: string; isCurrent: boolean }>>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsBusy, setSessionsBusy] = useState('');
+  const [sessionsError, setSessionsError] = useState('');
+  const [sessionsMessage, setSessionsMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState(dataError);
   const [tab, setTab] = useState('home');
@@ -77,6 +82,72 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
     await api('/api/account/profile', 'PATCH', { name });
+  }
+
+  async function loadSessions() {
+    setSessionsLoading(true);
+    setSessionsError('');
+    setSessionsMessage('');
+    try {
+      const response = await fetch('/api/account/sessions', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'فهرست نشست‌ها دریافت نشد.');
+      setSessions(Array.isArray(result.sessions) ? result.sessions : []);
+    } catch (cause) {
+      setSessionsError(cause instanceof Error ? cause.message : 'دریافت نشست‌ها انجام نشد.');
+    } finally {
+      setSessionsLoading(false);
+    }
+  }
+
+  async function revokeAccountSession(id: string) {
+    if (!window.confirm('از این دستگاه خارج شود؟ نشست انتخاب‌شده دیگر نمی‌تواند وارد حساب شود.')) return;
+    setSessionsBusy(id);
+    setSessionsError('');
+    setSessionsMessage('');
+    try {
+      const response = await fetch(`/api/account/sessions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'خروج از نشست انجام نشد.');
+      setSessionsMessage(result.message || 'نشست انتخاب‌شده لغو شد.');
+      setSessions((current) => current.filter((item) => item.id !== id));
+    } catch (cause) {
+      setSessionsError(cause instanceof Error ? cause.message : 'لغو نشست انجام نشد.');
+    } finally {
+      setSessionsBusy('');
+    }
+  }
+
+  async function revokeOtherAccountSessions() {
+    const otherSessions = sessions.filter((item) => !item.isCurrent);
+    if (!otherSessions.length) return;
+    if (!window.confirm(`از ${otherSessions.length.toLocaleString('fa-IR')} نشست دیگر خارج شود؟ نشست این دستگاه فعال می‌ماند.`)) return;
+    setSessionsBusy('others');
+    setSessionsError('');
+    setSessionsMessage('');
+    try {
+      const response = await fetch('/api/account/sessions/revoke-others', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'خروج از نشست‌های دیگر انجام نشد.');
+      setSessionsMessage(result.message || 'نشست‌های دیگر لغو شدند.');
+      await loadSessions();
+    } catch (cause) {
+      setSessionsError(cause instanceof Error ? cause.message : 'خروج از نشست‌های دیگر انجام نشد.');
+    } finally {
+      setSessionsBusy('');
+    }
   }
 
   async function savePassword(e: FormEvent) {
@@ -133,13 +204,13 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
     window.location.assign('/account');
   }
 
-  const tabs = [['home', 'نمای کلی'], ['plans', 'طرح‌ها و اشتراک'], ['devices', 'دستگاه‌ها'], ['payments', 'پرداخت‌ها'], ['organizations', 'سازمان‌ها'], ['profile', 'مشخصات و امنیت']];
+  const tabs = [['home', 'نمای کلی'], ['plans', 'طرح‌ها و اشتراک'], ['devices', 'دستگاه‌ها'], ['sessions', 'نشست‌های ورود'], ['payments', 'پرداخت‌ها'], ['organizations', 'سازمان‌ها'], ['profile', 'مشخصات و امنیت']];
   return <main className="daap-panel-screen" dir="rtl">
     <div className="daap-panel-wrap">
       <header className="daap-panel-header"><Link href="/" className="daap-panel-brand"><img src="/daap-logo.png" alt="DAAP"/><span>دفتر الکترونیک داپ</span></Link><div className="daap-panel-user"><span>{user.name || 'کاربر داپ'}</span><button onClick={() => void signOut()} disabled={busy === 'signout'}>خروج</button></div></header>
       <section className="daap-panel-welcome"><div><small>فضای ابری و حساب کاربری</small><h1>خوش آمدید، {user.name || 'کاربر داپ'}</h1><p>{user.email}</p></div><div className="daap-panel-safe">دفترها آفلاین در دسترس‌اند · اتصال ابری عملیاتی نشده است</div></section>
       {message && <div className="daap-panel-message" role="status">{message}</div>}
-      <nav className="daap-panel-tabs">{tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}</nav>
+      <nav className="daap-panel-tabs">{tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => { setTab(id); if (id === 'sessions') void loadSessions(); }}>{label}</button>)}</nav>
       {!data ? <section className="daap-panel-card"><h2>اطلاعات ابری هنوز در دسترس نیست</h2><p>امکان استفاده آفلاین از دفترها برقرار است. برای همگام‌سازی، اتصال پایگاه داده ابری باید فعال شود.</p></section> : <>
         {tab === 'home' && <>
           <div className="daap-panel-stats">
@@ -153,6 +224,7 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
         </>}
         {tab === 'plans' && <section className="daap-panel-card"><h2>طرح‌ها و اشتراک‌ها</h2><p className="daap-panel-muted">درخواست طرح ثبت می‌شود و پس از بررسی مدیریت تعیین تکلیف خواهد شد. پرداخت آزمایشی فقط برای بررسی گردش کار است و هیچ وجهی دریافت یا منتقل نمی‌کند.</p>{data.sandboxPaymentsEnabled && <div className="daap-panel-message" role="status">حالت پرداخت آزمایشی فعال است. فقط ارائه‌دهندگان «آزمایشی» در این بخش دیده می‌شوند؛ نتیجه شبیه‌سازی به معنی پرداخت واقعی نیست.</div>}<div className="daap-panel-plan-grid">{data.plans.map(plan => <article key={plan.id}><small>{plan.tier}</small><h3>{plan.title}</h3><p>{plan.durationMonths ? `${plan.durationMonths} ماه` : plan.durationDays ? `${plan.durationDays} روز` : 'مدت توافقی'}</p><ul>{plan.features.map((f,i)=><li key={i}>{f}</li>)}</ul>{data.prices.filter(p=>p.planId===plan.id).map(price=><div className="daap-panel-row" key={price.id}><span>{money(price.amount,price.currencyCode)}</span>{data.sandboxPaymentsEnabled && data.sandboxProviders.filter(provider=>provider.supportedCurrencies.includes(price.currencyCode)).map(provider=><button key={provider.id} disabled={!!busy} onClick={()=>void startSandboxPayment(plan.id,price.currencyCode,provider.id)}>پرداخت آزمایشی · {provider.title}</button>)}</div>)}<button disabled={!!busy} onClick={()=>void api('/api/account/subscriptions','POST',{planId:plan.id,currencyCode:data.prices.find(price=>price.planId===plan.id)?.currencyCode || 'IRR'})}>درخواست اشتراک بدون پرداخت آنلاین</button></article>)}</div><h3>سوابق اشتراک</h3>{data.subscriptions.map(x=><div className="daap-panel-row" key={x.id}><span>{x.planTitle} · {money(x.amount,x.currencyCode)}</span><b>{x.status}</b><small>{faDate(x.createdAt)}</small></div>)}</section>}
         {tab === 'devices' && <section className="daap-panel-card"><h2>دستگاه‌های متصل</h2><p className="daap-panel-muted">لغو دستگاه، دسترسی همگام‌سازی آن را غیرفعال می‌کند.</p>{data.devices.map(x=><div className="daap-panel-row" key={x.id}><span>{x.deviceName || x.platform}</span><small>{x.platform} · آخرین فعالیت {faDate(x.lastSeenAt)}</small><b>{x.revokedAt ? 'لغوشده' : 'فعال'}</b>{!x.revokedAt && <button disabled={!!busy} onClick={()=>void api(`/api/account/devices/${x.id}`,'DELETE')}>لغو دستگاه</button>}</div>)}{!data.devices.length && <p>دستگاهی ثبت نشده است.</p>}</section>}
+        {tab === 'sessions' && <section className="daap-panel-card"><div className="daap-panel-section-heading"><div><h2>نشست‌های فعال حساب</h2><p className="daap-panel-muted">هر مرورگر یا دستگاهی که هنوز وارد حساب شماست، در این فهرست نمایش داده می‌شود. شناسه‌های امنیتی نشست به مرورگر ارسال یا نمایش داده نمی‌شوند.</p></div><div><button type="button" disabled={sessionsLoading || !!sessionsBusy} onClick={() => void loadSessions()}>به‌روزرسانی</button><button type="button" disabled={sessionsLoading || !!sessionsBusy || !sessions.some(item => !item.isCurrent)} onClick={() => void revokeOtherAccountSessions()}>خروج از همه دستگاه‌های دیگر</button></div></div>{sessionsError && <p className="daap-panel-message" role="alert">{sessionsError}</p>}{sessionsMessage && <p className="daap-panel-message" role="status">{sessionsMessage}</p>}{sessionsLoading ? <p>در حال دریافت نشست‌ها…</p> : sessions.length ? sessions.map(item => <article className="daap-panel-row" key={item.id}><div><strong>{item.isCurrent ? 'این دستگاه · نشست فعلی' : 'دستگاه دیگر'}</strong><small dir="ltr">{(item.userAgent || 'مشخصات مرورگر در دسترس نیست').slice(0, 240)}</small><small>زمان ورود: {new Date(item.createdAt).toLocaleString('fa-IR')}</small><small>آخرین به‌روزرسانی: {new Date(item.updatedAt).toLocaleString('fa-IR')}</small><small>اعتبار تا: {new Date(item.expiresAt).toLocaleString('fa-IR')}</small></div>{item.isCurrent ? <b>فعال در این دستگاه</b> : <button type="button" className="daap-panel-action danger" disabled={!!sessionsBusy} onClick={() => void revokeAccountSession(item.id)}>{sessionsBusy === item.id ? 'در حال خروج…' : 'خروج از این نشست'}</button>}</article>) : <p className="daap-panel-muted">نشست فعالی پیدا نشد.</p>}</section>}
         {tab === 'payments' && <section className="daap-panel-card"><h2>تاریخچه پرداخت‌ها</h2><p className="daap-panel-muted">هر ردیفی که با عنوان «درگاه آزمایشی» مشخص شده فقط نتیجه شبیه‌سازی است؛ حتی در صورت تأیید، اشتراک واقعی یا دسترسی پولی ایجاد نمی‌کند و هیچ تراکنش بانکی یا رمزارزی انجام نمی‌شود.</p>{data.payments.map(x=><div className="daap-panel-row" key={x.id}><span>{money(x.amount,x.currencyCode)} · {paymentProviderLabel(x.provider)}</span><b>{paymentStatusLabel(x.status)}</b><small>{faDate(x.createdAt)} · {x.providerReference || 'بدون کد پیگیری'}</small>{x.provider.startsWith('sandbox:') && x.status==='pending' && <div><button disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'approved')}>شبیه‌سازی تأیید</button><button className="daap-panel-action danger" disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'declined')}>شبیه‌سازی رد</button></div>}</div>)}{!data.payments.length && <p>هنوز پرداختی ثبت نشده است.</p>}</section>}
         {tab === 'organizations' && <section className="daap-panel-card"><h2>سازمان‌ها و عضویت‌ها</h2>{data.memberships.map(x=><div className="daap-panel-row" key={x.id}><span>{x.organizationName}</span><b>{x.role} · {x.status}</b><small>وضعیت سازمان: {x.organizationStatus}</small></div>)}{!data.memberships.length && <p>عضویت سازمانی ثبت نشده است.</p>}</section>}
         {tab === 'profile' && <section className="daap-panel-card"><h2>مشخصات حساب</h2><form className="daap-panel-form" onSubmit={saveProfile}><label>نام نمایشی<input value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={100} required/></label><label>ایمیل<input value={user.email} readOnly dir="ltr"/></label><button disabled={!!busy || name.trim().length<2}>ذخیره مشخصات</button></form><div className="daap-panel-security"><h3>{hasPassword ? 'تغییر رمز عبور' : 'ایجاد رمز عبور'}</h3><p>{hasPassword ? 'برای تغییر رمز، ابتدا رمز فعلی را وارد کنید.' : 'حساب شما با کد یک‌بارمصرف ایجاد شده است و هنوز رمز عبور ندارد؛ یک رمز شخصی بسازید.'} رمز جدید باید حداقل ۱۲ نویسه داشته باشد. پس از ثبت، نشست‌های دیگر حساب لغو می‌شوند.</p><form className="daap-panel-form" onSubmit={savePassword}>{hasPassword && <label>رمز فعلی<input type="password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} autoComplete="current-password" maxLength={128} required/></label>}<label>رمز جدید<input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required/></label><label>تکرار رمز جدید<input type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required/></label><button disabled={passwordBusy || newPassword.trim().length<12 || newPassword.length>128 || !confirmPassword || (hasPassword && !currentPassword)}>{passwordBusy ? 'در حال ثبت رمز…' : hasPassword ? 'تغییر رمز و خروج از نشست‌های دیگر' : 'ثبت رمز و خروج از نشست‌های دیگر'}</button></form>{passwordError && <p className="daap-panel-message" role="alert">{passwordError}</p>}{passwordMessage && <p className="daap-panel-message" role="status">{passwordMessage}</p>}</div><div className="daap-panel-security"><h3>امنیت و نگهداری اطلاعات</h3><p>از رمز عبور قوی استفاده کنید و دستگاه‌های ناشناس را از بخش دستگاه‌ها لغو کنید. Vault برای ذخیره‌سازی اصلی دفترها رمزگذاری محلی دارد، اما ممکن است نسخه‌های قدیمی بازیابی در IndexedDB باقی مانده باشند. تا بررسی و پاک‌سازی کنترل‌شده آن نسخه‌ها، امنیت رمزگذاری‌شده همه کپی‌های محلی را فرض نکنید.</p></div></section>}
