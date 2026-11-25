@@ -1030,6 +1030,15 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(activity, /allowContentAccess = false/);
   assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(activity, /setAcceptThirdPartyCookies\(webView, false\)/);
+  assert.match(activity, /webView\.webChromeClient = object : WebChromeClient\(\)/);
+  assert.match(activity, /override fun onShowFileChooser/);
+  assert.match(activity, /FileChooserParams\.parseResult\(resultCode, data\)/);
+  assert.match(activity, /FLAG_GRANT_READ_URI_PERMISSION/);
+  assert.match(activity, /CATEGORY_OPENABLE/);
+  assert.match(activity, /it\.scheme\.equals\("content"/);
+  assert.match(activity, /isSameOrigin\(activeUri, trustedUri\)/);
+  assert.match(activity, /request\.deny\(\)/);
+  assert.match(activity, /fileChooserCallback\?\.onReceiveValue\(null\)/);
   assert.doesNotMatch(activity, /\.addJavascriptInterface\s*\(/);
 
   assert.match(bridge, /sourceOrigin: Uri, isMainFrame: Boolean/);
@@ -1048,7 +1057,7 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(manifest, /android:allowBackup="false"/);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
-  assert.match(appGradle, /id\("com\.android\.application"\)/);
+  assert.doesNotMatch(manifest, /READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE/);
   assert.match(appGradle, /id\("com\.android\.application"\)/);
   assert.match(bridge, /package ir\.daap\.app/);
   assert.match(appGradle, /minSdk = 24/);
