@@ -84,8 +84,6 @@ export async function POST(request: Request) {
     const accountCreationFeatureEnabled = importSetting[0]?.value === true;
     const bulkInvitationConfigured = isBulkInvitationConfigured();
     const canCreateAccounts = accountCreationFeatureEnabled && bulkInvitationConfigured;
-    const bulkInvitationConfigured = isBulkInvitationConfigured();
-    const canCreateAccounts = accountCreationFeatureEnabled && bulkInvitationConfigured;
     const fileName = safeFileName(input.fileName);
     const report = {
       validRows: readyRows,
