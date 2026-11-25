@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS cloud_documents (
   CONSTRAINT cloud_documents_user_client_uq UNIQUE (user_id, client_document_id)
 );
 CREATE INDEX IF NOT EXISTS cloud_documents_user_idx ON cloud_documents(user_id);
+CREATE INDEX IF NOT EXISTS cloud_documents_user_sync_idx ON cloud_documents(user_id, server_updated_at, id);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id text PRIMARY KEY,
