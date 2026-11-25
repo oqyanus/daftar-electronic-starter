@@ -1013,7 +1013,7 @@ test('PWA install guide explains first online cache fill and device-local storag
 
 test('Android host restricts the native OCR bridge to the configured trusted HTTPS main frame', () => {
   const activity = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/java/ir/daap/app/MainActivity.kt'), 'utf8');
-  const bridge = fs.readFileSync(path.join(__dirname, '../native/android/DaapInkJavascriptBridge.kt'), 'utf8');
+  const bridge = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/java/ir/daap/app/DaapInkJavascriptBridge.kt'), 'utf8');
   const manifest = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/AndroidManifest.xml'), 'utf8');
   const appGradle = fs.readFileSync(path.join(__dirname, '../native/android-app/app/build.gradle.kts'), 'utf8');
   const settingsGradle = fs.readFileSync(path.join(__dirname, '../native/android-app/settings.gradle.kts'), 'utf8');
@@ -1049,7 +1049,8 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
   assert.match(appGradle, /id\("com\.android\.application"\)/);
-  assert.match(appGradle, /java\.srcDir\("\.\.\/\.\.\/android"\)/);
+  assert.match(appGradle, /id\("com\.android\.application"\)/);
+  assert.match(bridge, /package ir\.daap\.app/);
   assert.match(appGradle, /minSdk = 24/);
   assert.match(appGradle, /compileSdk = 36/);
   assert.match(appGradle, /targetSdk = 36/);
