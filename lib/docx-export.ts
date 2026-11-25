@@ -4,6 +4,7 @@ import { formatCalendarDate } from './dates';
 import { splitInlineContent } from './inline-content';
 import { sanitizeRichHtml } from './rich-html';
 import { getNotebookPaperSize } from './paper-sizes';
+import { normalizeExportInkStroke } from './export-utils';
 
 type ZipFolder = {
   file(path: string, data: string | Uint8Array, options?: { binary?: boolean; base64?: boolean }): ZipFolder;
@@ -304,9 +305,10 @@ function textToHtml(page: NotebookPage) {
 
 function handwritingSvg(strokes: InkStroke[]) {
   if (!strokes.length) return '';
-  const paths = strokes.map((stroke) => {
+  const paths = strokes.map((source) => {
+    const stroke = normalizeExportInkStroke(source);
     const d = stroke.points.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
-    return d ? `<path d="${d}" fill="none" stroke="${esc(stroke.color)}" stroke-width="${Math.max(1, stroke.width)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+    return d ? `<path d="${d}" fill="none" stroke="${esc(stroke.color)}" stroke-width="${stroke.width}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
   }).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1414" viewBox="0 0 1000 1414"><rect width="1000" height="1414" fill="#ffffff"/>${paths}</svg>`;
   return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
