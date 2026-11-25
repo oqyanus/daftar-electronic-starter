@@ -29,7 +29,7 @@ export function validatePasswordRotationPayload(
   if (requiresCurrentPassword && newPassword === currentPassword) {
     return { ok: false, error: 'رمز جدید باید با رمز اولیه متفاوت باشد.' };
   }
-  if (/[\\u0000-\\u001f\\u007f]/.test(newPassword)) {
+  if (/[\u0000-\u001f\u007f]/.test(newPassword)) {
     return { ok: false, error: 'رمز جدید شامل نویسه غیرمجاز است.' };
   }
   return {
