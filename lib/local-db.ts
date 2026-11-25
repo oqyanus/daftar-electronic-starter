@@ -36,6 +36,45 @@ export type LocalVaultStoredRecord = {
   updatedAt: string;
 };
 
+export type LocalCloudSyncMetadata = {
+  id: 'default';
+  enabled: boolean;
+  cursor: string | null;
+  lastSyncedAt: string | null;
+};
+
+export type LocalCloudSyncOutboxEntry = {
+  clientDocumentId: string;
+  store: LocalRecordContext['store'];
+  recordId: string;
+  operation: 'upsert' | 'delete';
+  encryptedPayload: string;
+  clientUpdatedAt: string;
+  deletedAt: string | null;
+  baseServerUpdatedAt: string | null;
+  queuedAt: string;
+  revision: string;
+};
+
+export type LocalCloudSyncVersion = {
+  clientDocumentId: string;
+  serverUpdatedAt: string;
+  clientUpdatedAt: string;
+  deletedAt: string | null;
+};
+
+export type LocalCloudSyncConflict = {
+  clientDocumentId: string;
+  store: LocalRecordContext['store'];
+  recordId: string;
+  localRevision: string | null;
+  remoteEncryptedPayload: string;
+  remoteClientUpdatedAt: string;
+  remoteServerUpdatedAt: string;
+  remoteDeletedAt: string | null;
+  detectedAt: string;
+};
+
 export interface DaftarDB extends DBSchema {
   notebooks: { key: string; value: Notebook; indexes: { 'by-updated': string } };
   pages: { key: string; value: NotebookPage; indexes: { 'by-notebook': string; 'by-updated': string } };
@@ -43,11 +82,15 @@ export interface DaftarDB extends DBSchema {
   formulas: { key: string; value: FormulaEntry; indexes: { 'by-updated': string; 'by-domain': string } };
   vaultMeta: { key: string; value: LocalVaultMetadata };
   vaultRecords: { key: string; value: LocalVaultStoredRecord; indexes: { 'by-store': LocalRecordContext['store']; 'by-updated': string } };
+  cloudSyncMeta: { key: 'default'; value: LocalCloudSyncMetadata };
+  cloudSyncOutbox: { key: string; value: LocalCloudSyncOutboxEntry; indexes: { 'by-queued-at': string } };
+  cloudSyncVersions: { key: string; value: LocalCloudSyncVersion };
+  cloudSyncConflicts: { key: string; value: LocalCloudSyncConflict; indexes: { 'by-detected-at': string } };
 }
 
 // Keep the database name unchanged so existing v0.1 notebooks are retained.
 const DB_NAME = 'daftar-electronic-local';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 export async function getLocalDB() {
   if (typeof window === 'undefined') throw new Error('Local database is available only in the browser.');
@@ -80,6 +123,23 @@ export async function getLocalDB() {
           vaultRecords.createIndex('by-store', 'store');
           vaultRecords.createIndex('by-updated', 'updatedAt');
         }
+      }
+      // Version 5 adds an opt-in, ciphertext-only cloud sync outbox and version/conflict metadata.
+      // Existing notebook and encrypted-vault stores remain unchanged.
+      if (oldVersion < 5) {
+        if (!db.objectStoreNames.contains('cloudSyncMeta')) db.createObjectStore('cloudSyncMeta', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('cloudSyncOutbox')) {
+          const outbox = db.createObjectStore('cloudSyncOutbox', { keyPath: 'clientDocumentId' });
+          outbox.createIndex('by-queued-at', 'queuedAt');
+        }
+        if (!db.objectStoreNames.contains('cloudSyncVersions')) db.createObjectStore('cloudSyncVersions', { keyPath: 'clientDocumentId' });
+        if (!db.objectStoreNames.contains('cloudSyncConflicts')) {
+          const conflicts = db.createObjectStore('cloudSyncConflicts', { keyPath: 'clientDocumentId' });
+          conflicts.createIndex('by-detected-at', 'detectedAt');
+        }
+        db.transaction.objectStore('cloudSyncMeta').put({
+          id: 'default', enabled: false, cursor: null, lastSyncedAt: null,
+        } satisfies LocalCloudSyncMetadata);
       }
     },
   });
@@ -152,9 +212,67 @@ async function applyEncryptedChanges(
     envelope: await encryptLocalRecord(value, key, { store, id: value.id }),
     updatedAt: new Date().toISOString(),
   })));
-  const tx = db.transaction('vaultRecords', 'readwrite');
-  for (const item of deletes) tx.objectStore('vaultRecords').delete(vaultRecordId(item.store, item.id));
-  for (const entry of entries) tx.objectStore('vaultRecords').put(entry);
+  const tx = db.transaction(
+    ['vaultRecords', 'cloudSyncMeta', 'cloudSyncOutbox', 'cloudSyncVersions'],
+    'readwrite',
+  );
+  const recordStore = tx.objectStore('vaultRecords');
+  const outboxStore = tx.objectStore('cloudSyncOutbox');
+  const versionStore = tx.objectStore('cloudSyncVersions');
+  const syncMetadata = await tx.objectStore('cloudSyncMeta').get('default');
+  const syncEnabled = syncMetadata?.enabled === true;
+
+  if (syncEnabled) {
+    const queuedAt = new Date().toISOString();
+    for (const item of deletes) {
+      const clientDocumentId = `${item.store}:${item.id}`;
+      if (clientDocumentId.length > 128 || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(clientDocumentId)) {
+        throw new Error('شناسه یکی از رکوردها برای همگام‌سازی ابری معتبر نیست.');
+      }
+      const previous = await outboxStore.get(clientDocumentId);
+      const current = await recordStore.get(vaultRecordId(item.store, item.id));
+      const encryptedPayload = current ? JSON.stringify(current.envelope) : previous?.encryptedPayload;
+      if (!encryptedPayload) continue;
+      const version = await versionStore.get(clientDocumentId);
+      outboxStore.put({
+        clientDocumentId,
+        store: item.store,
+        recordId: item.id,
+        operation: 'delete',
+        encryptedPayload,
+        clientUpdatedAt: queuedAt,
+        deletedAt: queuedAt,
+        baseServerUpdatedAt: previous?.baseServerUpdatedAt ?? version?.serverUpdatedAt ?? null,
+        queuedAt,
+        revision: globalThis.crypto.randomUUID(),
+      } satisfies LocalCloudSyncOutboxEntry);
+    }
+  }
+
+  for (const entry of entries) {
+    recordStore.put(entry);
+    if (!syncEnabled) continue;
+    const clientDocumentId = `${entry.store}:${entry.recordId}`;
+    if (clientDocumentId.length > 128 || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(clientDocumentId)) {
+      throw new Error('شناسه یکی از رکوردها برای همگام‌سازی ابری معتبر نیست.');
+    }
+    const previous = await outboxStore.get(clientDocumentId);
+    const version = await versionStore.get(clientDocumentId);
+    outboxStore.put({
+      clientDocumentId,
+      store: entry.store,
+      recordId: entry.recordId,
+      operation: 'upsert',
+      encryptedPayload: JSON.stringify(entry.envelope),
+      clientUpdatedAt: entry.updatedAt,
+      deletedAt: null,
+      baseServerUpdatedAt: previous?.baseServerUpdatedAt ?? version?.serverUpdatedAt ?? null,
+      queuedAt: entry.updatedAt,
+      revision: globalThis.crypto.randomUUID(),
+    } satisfies LocalCloudSyncOutboxEntry);
+  }
+
+  for (const item of deletes) recordStore.delete(vaultRecordId(item.store, item.id));
   await tx.done;
 }
 
