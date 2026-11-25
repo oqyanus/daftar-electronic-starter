@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     let createdCount = 0;
     let invitedCount = 0;
     let retriedInvitations = 0;
-    let skippedCount = rows.filter((row) => row.status !== 'ready').length;
+    let skippedCount = rows.filter((row) => row.status === 'duplicate').length;
     let failedCount = rows.filter((row) => row.status === 'invalid').length;
     let smsFailedCount = 0;
 
