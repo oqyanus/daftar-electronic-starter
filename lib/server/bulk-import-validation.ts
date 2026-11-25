@@ -13,6 +13,7 @@ export type BulkImportInputRow = {
   mobile?: unknown;
   phone?: unknown;
   email?: unknown;
+  rowNumber?: unknown;
 };
 
 function toAsciiDigits(value: string): string {
@@ -92,7 +93,9 @@ export function validateBulkImportRows(input: unknown): BulkImportPreviewRow[] {
     if (email) seenEmails.add(email);
 
     return {
-      rowNumber: index + 2,
+      rowNumber: typeof row.rowNumber === 'number' && Number.isInteger(row.rowNumber) && row.rowNumber > 1 && row.rowNumber < 1_000_002
+        ? row.rowNumber
+        : index + 2,
       name,
       inputMobile: mobile.slice(0, 40),
       phoneNumber,
