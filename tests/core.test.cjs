@@ -1035,7 +1035,13 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(activity, /FileChooserParams\.parseResult\(resultCode, data\)/);
   assert.match(activity, /FLAG_GRANT_READ_URI_PERMISSION/);
   assert.match(activity, /CATEGORY_OPENABLE/);
-  assert.match(activity, /it\.scheme\.equals\("content"/);
+  assert.match(activity, /fileChooserParams\.isCaptureEnabled/);
+  assert.match(activity, /MODE_OPEN_MULTIPLE/);
+  assert.match(activity, /isReadableExternalContentUri/);
+  assert.match(activity, /uri\.scheme\.equals\("content"/);
+  assert.match(activity, /authority\.startsWith\("\$packageName\."\)/);
+  assert.match(activity, /contentResolver\.openFileDescriptor\(uri, "r"\)/);
+  assert.match(activity, /WebChromeClient\.FileChooserParams\.parseResult\(resultCode, data\)/);
   assert.match(activity, /isSameOrigin\(activeUri, trustedUri\)/);
   assert.match(activity, /request\.deny\(\)/);
   assert.match(activity, /fileChooserCallback\?\.onReceiveValue\(null\)/);
