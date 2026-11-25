@@ -56,6 +56,16 @@ function createAuthInstance() {
     basePath: '/api/auth',
     secret,
     trustedOrigins: origins(),
+    user: {
+      additionalFields: {
+        mustChangePassword: {
+          type: 'boolean',
+          required: false,
+          defaultValue: false,
+          input: false,
+        },
+      },
+    },
     database: drizzleAdapter(getDb(), { provider: 'pg', schema: authSchema }),
     emailAndPassword: {
       enabled: true,
@@ -67,6 +77,7 @@ function createAuthInstance() {
         banned: false,
         banReason: null,
         banExpires: null,
+        mustChangePassword: false,
         id,
       }),
       minPasswordLength: 12,
