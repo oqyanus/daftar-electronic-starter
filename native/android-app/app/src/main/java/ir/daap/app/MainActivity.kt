@@ -25,7 +25,6 @@ class MainActivity : Activity() {
     private var inkBridge: DaapInkJavascriptBridge? = null
     private var startUri: Uri? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
 
     companion object {
         private const val FILE_CHOOSER_REQUEST_CODE = 5207
@@ -104,9 +103,12 @@ class MainActivity : Activity() {
             ): Boolean {
                 fileChooserCallback?.onReceiveValue(null)
                 fileChooserCallback = null
-                pendingFileChooserParams = null
-
-                val activeUri = runCatching { Uri.parse(view.url ?: return false) }.getOrNull()
+                val activeUrl = view.url
+                if (activeUrl.isNullOrBlank()) {
+                    filePathCallback.onReceiveValue(null)
+                    return false
+                }
+                val activeUri = runCatching { Uri.parse(activeUrl) }.getOrNull()
                 val trustedUri = startUri
                 if (activeUri == null || trustedUri == null || !isSameOrigin(activeUri, trustedUri)) {
                     filePathCallback.onReceiveValue(null)
@@ -114,7 +116,6 @@ class MainActivity : Activity() {
                 }
 
                 fileChooserCallback = filePathCallback
-                pendingFileChooserParams = fileChooserParams
                 return try {
                     val pickerIntent = fileChooserParams.createIntent().apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
@@ -125,7 +126,6 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     fileChooserCallback?.onReceiveValue(null)
                     fileChooserCallback = null
-                    pendingFileChooserParams = null
                     false
                 }
             }
@@ -164,12 +164,17 @@ class MainActivity : Activity() {
         if (requestCode != FILE_CHOOSER_REQUEST_CODE) return
 
         val callback = fileChooserCallback ?: return
-        val params = pendingFileChooserParams
         fileChooserCallback = null
-        pendingFileChooserParams = null
 
-        val selectedUris = if (resultCode == RESULT_OK && params != null) {
-            runCatching { params.parseResult(resultCode, data) }.getOrNull()
+        // The Android system picker returns user-selected content:// URIs.
+        // Do not pass file:// or network URIs into the trusted WebView.
+        val selectedUris = if (resultCode == RESULT_OK) {
+            runCatching {
+                WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                    ?.filter { it.scheme.equals("content", ignoreCase = true) }
+                    ?.toTypedArray()
+                    ?.takeIf { it.isNotEmpty() }
+            }.getOrNull()
         } else {
             null
         }
@@ -187,7 +192,6 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = null
-        pendingFileChooserParams = null
         inkBridge?.close()
         if (::webView.isInitialized) {
             webView.stopLoading()
