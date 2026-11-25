@@ -4,6 +4,7 @@ export type ParsedXlsxImportRow = {
   name: string;
   mobile: string;
   email?: string;
+  rowNumber: number;
 };
 
 export type ParsedXlsxImport = {
@@ -19,7 +20,7 @@ const MAX_IMPORT_ROWS = 1000;
 const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
 
-function inspectZipArchive(bytes: Uint8Array): void {
+export function validateXlsxZipArchive(bytes: Uint8Array): void {
   if (bytes.byteLength < 22) throw new Error('فایل انتخاب‌شده یک فایل Excel معتبر نیست.');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const searchStart = Math.max(0, bytes.byteLength - 22 - 65_535);
@@ -89,6 +90,7 @@ function inspectZipArchive(bytes: Uint8Array): void {
 }
 
 function parseXml(source: string, label: string): XMLDocument {
+  if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error('ساختار XML دارای تعریف موجودیت غیرمجاز است.');
   const document = new DOMParser().parseFromString(source, 'application/xml');
   if (document.getElementsByTagName('parsererror').length) {
     throw new Error(`ساختار XML بخش ${label} در فایل Excel معتبر نیست.`);
@@ -173,7 +175,7 @@ export async function parseXlsxImportFile(file: File): Promise<ParsedXlsxImport>
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('محتوای فایل با قالب .xlsx مطابقت ندارد.');
-  inspectZipArchive(bytes);
+  validateXlsxZipArchive(bytes);
 
   let files: Record<string, Uint8Array>;
   try { files = unzipSync(bytes); }
@@ -213,6 +215,7 @@ export async function parseXlsxImportFile(file: File): Promise<ParsedXlsxImport>
   const output = nonEmptyRows.map((row) => ({
     name: row.values[nameIndex] ?? '',
     mobile: row.values[mobileIndex] ?? '',
+    rowNumber: row.rowNumber || headerPosition + nonEmptyRows.indexOf(row) + 2,
     ...(emailIndex >= 0 ? { email: row.values[emailIndex] ?? '' } : {}),
   }));
   return { rows: output, worksheetName: file.name };
