@@ -199,7 +199,7 @@ export const cloudDocuments = pgTable('cloud_documents', {
   clientUpdatedAt: timestamp('client_updated_at', { withTimezone: true }).notNull(),
   serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
-}, (table) => ({ userClientUnique: uniqueIndex('cloud_documents_user_client_uq').on(table.userId, table.clientDocumentId), userIdx: index('cloud_documents_user_idx').on(table.userId) }));
+}, (table) => ({ userClientUnique: uniqueIndex('cloud_documents_user_client_uq').on(table.userId, table.clientDocumentId), userIdx: index('cloud_documents_user_idx').on(table.userId), syncIdx: index('cloud_documents_user_sync_idx').on(table.userId, table.serverUpdatedAt, table.id) }));
 
 export const auditLogs = pgTable('audit_logs', {
   id: text('id').primaryKey(),
