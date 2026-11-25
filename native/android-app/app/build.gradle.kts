@@ -29,14 +29,6 @@ android {
         buildConfig = true
     }
 
-    // Keep the ML Kit bridge in the shared native source folder and compile
-    // that exact file into this Android application module.
-    sourceSets {
-        getByName("main") {
-            java.srcDir("../../android")
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
