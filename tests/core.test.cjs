@@ -898,7 +898,7 @@ test('print and PDF HTML export preserves page size, Persian text, inline images
   assert.match(html, /width:100%/);
   assert.match(html, /تصویر &lt;نمونه&gt;\.png/);
   assert.doesNotMatch(html, /example\.invalid/);
-  assert.match(html, /<path d="M1000\.0 0\.0L500\.0 700\.0" fill="none" stroke="#ff0000" stroke-width="4"/);
+  assert.match(html, /<path d="M1000\.0 0\.0\s*L500\.0 700\.0" fill="none" stroke="#ff0000" stroke-width="4"/);
   assert.match(html, /متن تشخیص‌شده/);
   assert.match(html, /یادداشت صفحه/);
   assert.match(html, /صفحه 1/);
