@@ -1,0 +1,239 @@
+import { randomUUID } from 'node:crypto';
+import type { NextRequest } from 'next/server';
+import { getAuth, isCloudAuthConfigured } from '@/lib/server/auth';
+import { getPool } from '@/lib/server/db';
+import { resolveTrustedOrigins } from '@/lib/server/cloud-config';
+import {
+  decodeCloudDocumentCursor,
+  encodeCloudDocumentCursor,
+  MAX_CLOUD_DOCUMENT_BYTES,
+  parseCloudDocumentPageSize,
+  validateCloudDocumentInput,
+} from '@/lib/server/cloud-documents';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const noStore = { 'Cache-Control': 'no-store' };
+const MAX_REQUEST_BYTES = MAX_CLOUD_DOCUMENT_BYTES + 16 * 1024;
+
+type AuthResult =
+  | { ok: true; userId: string }
+  | { ok: false; response: Response };
+
+function jsonError(code: string, status: number): Response {
+  return Response.json({ error: code }, { status, headers: noStore });
+}
+
+function isTrustedOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.origin === origin && resolveTrustedOrigins().includes(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
+function isSafeReadOrigin(request: NextRequest): boolean {
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return false;
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    return parsed.origin === origin && resolveTrustedOrigins().includes(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
+async function authenticate(request: NextRequest): Promise<AuthResult> {
+  if (!isCloudAuthConfigured()) {
+    return { ok: false, response: jsonError('CLOUD_AUTH_NOT_CONFIGURED', 503) };
+  }
+  try {
+    const session = await getAuth().api.getSession({ headers: request.headers });
+    const user = session?.user as { id?: unknown; banned?: unknown } | undefined;
+    if (user?.banned === true) {
+      return { ok: false, response: jsonError('ACCOUNT_SUSPENDED', 403) };
+    }
+    if (typeof user?.id !== 'string' || !user.id) {
+      return { ok: false, response: jsonError('AUTHENTICATION_REQUIRED', 401) };
+    }
+    return { ok: true, userId: user.id };
+  } catch {
+    return { ok: false, response: jsonError('CLOUD_AUTH_UNAVAILABLE', 503) };
+  }
+}
+
+function dateCursorFromRow(row: { id: string; serverUpdatedAt: string }): string {
+  return encodeCloudDocumentCursor({ id: row.id, serverUpdatedAt: row.serverUpdatedAt });
+}
+
+export async function GET(request: NextRequest) {
+  if (!isSafeReadOrigin(request)) return jsonError('REQUEST_ORIGIN_NOT_ALLOWED', 403);
+
+  const auth = await authenticate(request);
+  if (!auth.ok) return auth.response;
+
+  const url = new URL(request.url);
+  const limit = parseCloudDocumentPageSize(url.searchParams.get('limit'));
+  if (limit === null) return jsonError('CLOUD_DOCUMENT_LIMIT_INVALID', 400);
+
+  const rawCursor = url.searchParams.get('cursor');
+  const cursor = rawCursor === null ? null : decodeCloudDocumentCursor(rawCursor);
+  if (rawCursor !== null && !cursor) return jsonError('CLOUD_DOCUMENT_CURSOR_INVALID', 400);
+
+  try {
+    const query = cursor
+      ? await getPool().query(
+          `SELECT id,
+                  client_document_id AS "clientDocumentId",
+                  encrypted_payload AS "encryptedPayload",
+                  encryption_version AS "encryptionVersion",
+                  schema_version AS "schemaVersion",
+                  client_updated_at::text AS "clientUpdatedAt",
+                  server_updated_at::text AS "serverUpdatedAt",
+                  deleted_at::text AS "deletedAt"
+           FROM cloud_documents
+           WHERE user_id = $1
+             AND (server_updated_at, id) > ($2::timestamptz, $3::text)
+           ORDER BY server_updated_at ASC, id ASC
+           LIMIT $4`,
+          [auth.userId, cursor.serverUpdatedAt, cursor.id, limit],
+        )
+      : await getPool().query(
+          `SELECT id,
+                  client_document_id AS "clientDocumentId",
+                  encrypted_payload AS "encryptedPayload",
+                  encryption_version AS "encryptionVersion",
+                  schema_version AS "schemaVersion",
+                  client_updated_at::text AS "clientUpdatedAt",
+                  server_updated_at::text AS "serverUpdatedAt",
+                  deleted_at::text AS "deletedAt"
+           FROM cloud_documents
+           WHERE user_id = $1
+           ORDER BY server_updated_at ASC, id ASC
+           LIMIT $2`,
+          [auth.userId, limit],
+        );
+
+    const rows = query.rows as Array<{
+      id: string;
+      clientDocumentId: string;
+      encryptedPayload: string;
+      encryptionVersion: number;
+      schemaVersion: number;
+      clientUpdatedAt: string;
+      serverUpdatedAt: string;
+      deletedAt: string | null;
+    }>;
+
+    const last = rows.length === limit ? rows[rows.length - 1] : null;
+    const items = rows.map(({ id: _id, ...item }) => item);
+    return Response.json(
+      { items, nextCursor: last ? dateCursorFromRow(last) : null },
+      { headers: noStore },
+    );
+  } catch {
+    console.error('DAAP cloud document read failed.');
+    return jsonError('CLOUD_DOCUMENT_READ_FAILED', 503);
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  if (!isTrustedOrigin(request)) return jsonError('REQUEST_ORIGIN_NOT_ALLOWED', 403);
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return jsonError('JSON_CONTENT_TYPE_REQUIRED', 415);
+  }
+
+  const auth = await authenticate(request);
+  if (!auth.ok) return auth.response;
+
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return jsonError('REQUEST_BODY_UNREADABLE', 400);
+  }
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_REQUEST_BYTES) {
+    return jsonError('CLOUD_DOCUMENT_PAYLOAD_TOO_LARGE', 413);
+  }
+
+  let body: unknown;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return jsonError('JSON_BODY_INVALID', 400);
+  }
+
+  let document;
+  try {
+    document = validateCloudDocumentInput(body);
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : 'CLOUD_DOCUMENT_VALIDATION_FAILED';
+    return jsonError(code, 400);
+  }
+
+  try {
+    const values = [
+      auth.userId,
+      document.clientDocumentId,
+      document.encryptedPayload,
+      document.encryptionVersion,
+      document.schemaVersion,
+      document.clientUpdatedAt,
+      document.deletedAt,
+    ];
+
+    const result = document.baseServerUpdatedAt === null
+      ? await getPool().query(
+          `INSERT INTO cloud_documents
+             (id, user_id, client_document_id, encrypted_payload, encryption_version,
+              schema_version, client_updated_at, deleted_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::timestamptz)
+           ON CONFLICT (user_id, client_document_id) DO NOTHING
+           RETURNING id, client_document_id AS "clientDocumentId",
+                     server_updated_at::text AS "serverUpdatedAt",
+                     deleted_at::text AS "deletedAt"`,
+          [randomUUID(), ...values],
+        )
+      : await getPool().query(
+          `UPDATE cloud_documents
+           SET encrypted_payload = $3,
+               encryption_version = $4,
+               schema_version = $5,
+               client_updated_at = $6::timestamptz,
+               deleted_at = $7::timestamptz,
+               server_updated_at = now()
+           WHERE user_id = $1
+             AND client_document_id = $2
+             AND server_updated_at = $8::timestamptz
+           RETURNING id, client_document_id AS "clientDocumentId",
+                     server_updated_at::text AS "serverUpdatedAt",
+                     deleted_at::text AS "deletedAt"`,
+          [...values, document.baseServerUpdatedAt],
+        );
+
+    if (result.rowCount !== 1 || !result.rows[0]) {
+      return jsonError('CLOUD_DOCUMENT_VERSION_CONFLICT', 409);
+    }
+
+    const row = result.rows[0] as { id: string; clientDocumentId: string; serverUpdatedAt: string; deletedAt: string | null };
+    return Response.json(
+      {
+        clientDocumentId: row.clientDocumentId,
+        serverUpdatedAt: row.serverUpdatedAt,
+        deletedAt: row.deletedAt,
+        cursor: dateCursorFromRow(row),
+      },
+      { status: 200, headers: noStore },
+    );
+  } catch {
+    console.error('DAAP cloud document write failed.');
+    return jsonError('CLOUD_DOCUMENT_WRITE_FAILED', 503);
+  }
+}
