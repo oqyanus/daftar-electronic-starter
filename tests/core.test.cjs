@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { evaluateExpression, findCalculationInText, formatCalculationResult } = require('../.test-build/calculator.js');
 const { formatCalendarDate } = require('../.test-build/dates.js');
+const { createNotebookHtml } = require('../.test-build/exporters.js');
+const { isSafeEmbeddedImageDataUrl, normalizeExportFontSize, normalizeExportImageWidth, normalizeExportInkStroke } = require('../.test-build/export-utils.js');
 const { composeInlineContent, imageToken, plainTextFromInlineContent, splitInlineContent } = require('../.test-build/inline-content.js');
 const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/page-styles.js');
 const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
@@ -823,4 +825,119 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
 test('contact email migration terminates the unique index statement before recording migration', () => {
   const migration = fs.readFileSync(path.join(__dirname, '../migrations/0003_user_contact_email.sql'), 'utf8');
   assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS user_contact_email_uq[\s\S]*?ON "user" \(contact_email\);\s*INSERT INTO daap_schema_migrations/);
+});
+
+
+test('print and PDF HTML export preserves page size, Persian text, inline images and bounded handwriting', () => {
+  const notebook = {
+    id: 'book-1',
+    title: 'دفتر <آزمایش>',
+    subject: 'آزمون',
+    color: '#123456',
+    pageStyle: 'plain',
+    paperSize: 'a5',
+    createdAt: '2026-11-25T10:00:00.000Z',
+    updatedAt: '2026-11-25T10:00:00.000Z',
+  };
+  const image = {
+    id: 'image-1',
+    name: 'تصویر <نمونه>.png',
+    mimeType: 'image/png',
+    dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    widthPercent: 140,
+  };
+  const page = {
+    id: 'page-1',
+    notebookId: notebook.id,
+    pageNumber: 1,
+    title: 'عنوان <۱>',
+    content: 'متن فارسی <script>alert(1)</script>\nادامه متن\n[[[DAFTAR_IMAGE:image-1]]]\n[[[DAFTAR_IMAGE:missing-image]]]',
+    createdAt: '2026-11-25T10:00:00.000Z',
+    updatedAt: '2026-11-25T10:00:00.000Z',
+    syncState: 'local-only',
+    pageDate: '2026-11-25T10:00:00.000Z',
+    subject: 'موضوع',
+    teacher: 'نویسنده',
+    fontSize: 18,
+    textColor: '#123456',
+    inkStrokes: [{
+      id: 'stroke-1',
+      color: '#ff0000',
+      width: 4,
+      points: [{ x: 1200, y: -10 }, { x: 500, y: 700 }],
+    }],
+    images: [image, {
+      id: 'unsafe-image',
+      name: 'remote.png',
+      mimeType: 'image/png',
+      dataUrl: 'https://example.invalid/remote.png',
+      widthPercent: 50,
+    }],
+    transcriptionText: 'متن تشخیص‌شده',
+    comment: 'یادداشت صفحه',
+  };
+  const secondPage = {
+    ...page,
+    id: 'page-2',
+    pageNumber: 2,
+    title: 'صفحه دوم',
+    content: 'محتوای صفحه دوم',
+    images: [],
+    inkStrokes: [],
+  };
+  const html = createNotebookHtml(notebook, [page, secondPage], 'persian');
+
+  assert.match(html, /@page\{size:148mm 210mm;margin:15mm\}/);
+  assert.match(html, /page-style-plain/);
+  assert.match(html, /دفتر &lt;آزمایش&gt;/);
+  assert.match(html, /عنوان &lt;۱&gt;/);
+  assert.match(html, /متن فارسی &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /ادامه متن/);
+  assert.match(html, /data:image\/png;base64,iVBORw0KGgo=/);
+  assert.match(html, /width:100%/);
+  assert.match(html, /تصویر &lt;نمونه&gt;\.png/);
+  assert.doesNotMatch(html, /example\.invalid/);
+  assert.match(html, /<path d="M1000\.0 0\.0L500\.0 700\.0" fill="none" stroke="#ff0000" stroke-width="4"/);
+  assert.match(html, /متن تشخیص‌شده/);
+  assert.match(html, /یادداشت صفحه/);
+  assert.match(html, /صفحه 1/);
+  assert.match(html, /صفحه 2/);
+  assert.match(html, /page-break-after:always/);
+  assert.match(html, /background-color:#fff!important/);
+});
+
+test('export helpers reject remote images and bound malformed widths, font sizes and ink strokes', () => {
+  assert.equal(isSafeEmbeddedImageDataUrl('data:image/png;base64,iVBORw0KGgo='), true);
+  assert.equal(isSafeEmbeddedImageDataUrl('data:image/svg+xml;base64,PHN2Zz4='), true);
+  assert.equal(isSafeEmbeddedImageDataUrl('https://example.invalid/image.png'), false);
+  assert.equal(isSafeEmbeddedImageDataUrl('data:text/html;base64,PHNjcmlwdD4='), false);
+  assert.equal(normalizeExportImageWidth(150), 100);
+  assert.equal(normalizeExportImageWidth(-20), 15);
+  assert.equal(normalizeExportImageWidth(Number.NaN), 70);
+  assert.equal(normalizeExportFontSize(50), 24);
+  assert.equal(normalizeExportFontSize(Number.NaN), 14);
+  const stroke = normalizeExportInkStroke({
+    id: 'x',
+    color: 'url(javascript:alert(1))',
+    width: 999,
+    points: [{ x: Number.NaN, y: -20 }, { x: 1400, y: 2000 }],
+  });
+  assert.equal(stroke.color, '#172b45');
+  assert.equal(stroke.width, 32);
+  assert.deepEqual(stroke.points.map((point) => [point.x, point.y]), [[0, 0], [1000, 1414]]);
+});
+
+test('empty rich editor content is exported as intentionally empty, not replaced by stale plain text', () => {
+  const notebook = {
+    id: 'book-2', title: 'Rich', subject: '', color: '#123456',
+    createdAt: '2026-11-25T10:00:00.000Z', updatedAt: '2026-11-25T10:00:00.000Z',
+  };
+  const page = {
+    id: 'page-2', notebookId: 'book-2', pageNumber: 1, title: 'Empty rich',
+    content: 'stale plain-text copy', richHtml: '',
+    createdAt: '2026-11-25T10:00:00.000Z', updatedAt: '2026-11-25T10:00:00.000Z',
+    syncState: 'local-only',
+  };
+  const html = createNotebookHtml(notebook, [page]);
+  assert.doesNotMatch(html, /stale plain-text copy/);
 });
