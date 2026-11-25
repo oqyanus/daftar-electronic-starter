@@ -137,9 +137,6 @@ export async function getLocalDB() {
           const conflicts = db.createObjectStore('cloudSyncConflicts', { keyPath: 'clientDocumentId' });
           conflicts.createIndex('by-detected-at', 'detectedAt');
         }
-        db.transaction.objectStore('cloudSyncMeta').put({
-          id: 'default', enabled: false, cursor: null, lastSyncedAt: null,
-        } satisfies LocalCloudSyncMetadata);
       }
     },
   });
