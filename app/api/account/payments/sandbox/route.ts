@@ -154,6 +154,8 @@ export async function POST(request: Request) {
     const subscriptionId = randomUUID();
     const now = new Date();
     let created = false;
+    let resolvedPaymentId = paymentId;
+    let resolvedSubscriptionId: string | null = subscriptionId;
     let paymentStatus = 'pending';
 
     try {
@@ -177,6 +179,9 @@ export async function POST(request: Request) {
           if (existingPayment.userId !== actor.id || !isSandboxPaymentMetadata(existingPayment.metadata)) {
             throw new Error('SANDBOX_IDEMPOTENCY_CONFLICT');
           }
+          resolvedPaymentId = existingPayment.id;
+          resolvedSubscriptionId = existingPayment.subscriptionId;
+          paymentStatus = existingPayment.status;
           return;
         }
 
@@ -248,8 +253,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       message: 'تراکنش آزمایشی ساخته شد. هیچ پولی دریافت یا منتقل نشده است؛ نتیجه را فقط برای آزمون رابط انتخاب کنید.',
-      paymentId,
-      subscriptionId,
+      paymentId: resolvedPaymentId,
+      subscriptionId: resolvedSubscriptionId,
       status: paymentStatus,
       testOnly: true,
       noFundsMoved: true,
