@@ -83,7 +83,7 @@ test('legacy local records are copied, encrypted, verified, and never deleted or
     assert.equal(copyStatus.configured, true);
     assert.equal(copyStatus.receipt.status, 'verified');
     assert.deepEqual(receipt.recordCounts, { notebooks: 1, pages: 1, trash: 1, formulas: 1 });
-    assert.equal(receipt.sourceDatabaseVersion, 4);
+    assert.equal(receipt.sourceDatabaseVersion, 5);
     assert.ok(receipt.completedAt);
 
     db = await getLocalDB();
