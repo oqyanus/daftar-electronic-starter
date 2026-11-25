@@ -92,15 +92,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const now = new Date();
     let endsAt: Date | null = null;
     if (decision === 'approved') {
-      const days = (subscription.durationDays ?? 0) > 0
-        ? subscription.durationDays!
-        : (subscription.trialDays ?? 0) > 0
-          ? subscription.trialDays!
-          : 0;
-      if (days > 0) endsAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-      else if ((subscription.durationMonths ?? 0) > 0) {
+      if ((subscription.durationDays ?? 0) > 0) {
+        endsAt = new Date(now.getTime() + subscription.durationDays! * 24 * 60 * 60 * 1000);
+      } else if ((subscription.durationMonths ?? 0) > 0) {
         endsAt = new Date(now);
         endsAt.setMonth(endsAt.getMonth() + subscription.durationMonths!);
+      } else if ((subscription.trialDays ?? 0) > 0) {
+        endsAt = new Date(now.getTime() + subscription.trialDays! * 24 * 60 * 60 * 1000);
       }
     }
 
