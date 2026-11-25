@@ -26,6 +26,7 @@ export const user = pgTable('user', {
   banned: boolean('banned').notNull().default(false),
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires', { withTimezone: true }),
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
 });
 
 export const session = pgTable('session', {
