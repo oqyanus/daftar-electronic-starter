@@ -1214,3 +1214,23 @@ test('session revocation still reports success when the audit log write is unava
   assert.match(revokeRoute, /نشست لغو شد، اما ثبت گزارش امنیتی کامل نشد/);
   assert.match(revokeOthersRoute, /نشست‌های دیگر لغو شدند، اما ثبت گزارش امنیتی کامل نشد/);
 });
+
+test('new Better Auth sessions create safe security audit entries for the admin panel', () => {
+  const auth = fs.readFileSync(path.join(__dirname, '../lib/server/auth.ts'), 'utf8');
+  const panelData = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  const adminPanel = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+
+  assert.match(auth, /createAuthMiddleware/);
+  assert.match(auth, /ctx\.context\.newSession/);
+  assert.match(auth, /action: 'session\.created'/);
+  assert.match(auth, /entityId: createdSession\.session\.id/);
+  assert.match(auth, /metadata: \{ authPath \}/);
+  assert.match(auth, /Sign-in must remain available if audit storage is temporarily unavailable/);
+  assert.doesNotMatch(auth, /createdSession\.session\.token/);
+  assert.match(panelData, /actorName: user\.name/);
+  assert.match(panelData, /leftJoin\(user, eq\(auditLogs\.actorUserId, user\.id\)\)/);
+  assert.match(adminPanel, /ورود موفق و ایجاد نشست/);
+  assert.match(adminPanel, /لغو نشست یک دستگاه/);
+  assert.match(adminPanel, /توکن ورود و شناسه‌های محرمانه نشست نمایش داده نمی‌شوند/);
+  assert.match(adminPanel, /setAuditFilter\('sessions'\)/);
+});
