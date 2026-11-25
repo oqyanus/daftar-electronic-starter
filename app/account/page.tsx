@@ -4,6 +4,8 @@ import { headers } from 'next/headers';
 import CloudAccountPanel from '@/components/CloudAccountPanel';
 import AccountDashboard from '@/components/AccountDashboard';
 import { getAccountPanelData } from '@/lib/server/panels';
+import { isPasswordChangeRequired } from '@/lib/server/authorization';
+import ForcedPasswordChangePanel from '@/components/ForcedPasswordChangePanel';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'حساب کاربری | DAAP' };
@@ -14,6 +16,9 @@ export default async function AccountPage() {
     const auth = getAuth();
     const current = await auth.api.getSession({ headers: await headers() });
     if (!current?.user?.id) return <CloudAccountPanel />;
+    if (await isPasswordChangeRequired(current.user.id)) {
+      return <ForcedPasswordChangePanel userName={current.user.name || ''} />;
+    }
     let data: Awaited<ReturnType<typeof getAccountPanelData>> | null = null;
     let dataError = '';
     try { data = await getAccountPanelData(current.user.id); }
