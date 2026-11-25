@@ -7,6 +7,7 @@ import {
   decodeCloudDocumentCursor,
   encodeCloudDocumentCursor,
   MAX_CLOUD_DOCUMENT_BYTES,
+  MAX_CLOUD_DOCUMENT_RESPONSE_BYTES,
   parseCloudDocumentPageSize,
   validateCloudDocumentInput,
 } from '@/lib/server/cloud-documents';
@@ -86,39 +87,35 @@ export async function GET(request: NextRequest) {
   if (rawCursor !== null && !cursor) return jsonError('CLOUD_DOCUMENT_CURSOR_INVALID', 400);
 
   try {
-    const query = cursor
-      ? await getPool().query(
-          `SELECT id,
-                  client_document_id AS "clientDocumentId",
-                  encrypted_payload AS "encryptedPayload",
-                  encryption_version AS "encryptionVersion",
-                  schema_version AS "schemaVersion",
-                  client_updated_at::text AS "clientUpdatedAt",
-                  server_updated_at::text AS "serverUpdatedAt",
-                  deleted_at::text AS "deletedAt"
-           FROM cloud_documents
-           WHERE user_id = $1
-             AND (server_updated_at, id) > ($2::timestamptz, $3::text)
-           ORDER BY server_updated_at ASC, id ASC
-           LIMIT $4`,
-          [auth.userId, cursor.serverUpdatedAt, cursor.id, limit],
-        )
-      : await getPool().query(
-          `SELECT id,
-                  client_document_id AS "clientDocumentId",
-                  encrypted_payload AS "encryptedPayload",
-                  encryption_version AS "encryptionVersion",
-                  schema_version AS "schemaVersion",
-                  client_updated_at::text AS "clientUpdatedAt",
-                  server_updated_at::text AS "serverUpdatedAt",
-                  deleted_at::text AS "deletedAt"
-           FROM cloud_documents
-           WHERE user_id = $1
-           ORDER BY server_updated_at ASC, id ASC
-           LIMIT $2`,
-          [auth.userId, limit],
-        );
-
+    const query = await getPool().query(
+      `WITH candidates AS (
+         SELECT id,
+                client_document_id AS "clientDocumentId",
+                encrypted_payload AS "encryptedPayload",
+                encryption_version AS "encryptionVersion",
+                schema_version AS "schemaVersion",
+                client_updated_at::text AS "clientUpdatedAt",
+                server_updated_at::text AS "serverUpdatedAt",
+                deleted_at::text AS "deletedAt"
+         FROM cloud_documents
+         WHERE user_id = $1
+           AND ($2::timestamptz IS NULL OR (server_updated_at, id) > ($2::timestamptz, $3::text))
+         ORDER BY server_updated_at ASC, id ASC
+         LIMIT $4
+       ),
+       sized AS (
+         SELECT candidates.*,
+                SUM(octet_length("encryptedPayload")) OVER (ORDER BY "serverUpdatedAt", id) AS "pageBytes",
+                ROW_NUMBER() OVER (ORDER BY "serverUpdatedAt", id) AS "pageRow"
+         FROM candidates
+       )
+       SELECT id, "clientDocumentId", "encryptedPayload", "encryptionVersion",
+              "schemaVersion", "clientUpdatedAt", "serverUpdatedAt", "deletedAt"
+       FROM sized
+       WHERE "pageBytes" <= $5 OR "pageRow" = 1
+       ORDER BY "serverUpdatedAt" ASC, id ASC`,
+      [auth.userId, cursor?.serverUpdatedAt ?? null, cursor?.id ?? null, limit, MAX_CLOUD_DOCUMENT_RESPONSE_BYTES],
+    );
     const rows = query.rows as Array<{
       id: string;
       clientDocumentId: string;
@@ -130,10 +127,21 @@ export async function GET(request: NextRequest) {
       deletedAt: string | null;
     }>;
 
-    const last = rows.length === limit ? rows[rows.length - 1] : null;
+    const last = rows.length ? rows[rows.length - 1] : null;
+    let nextCursor: string | null = null;
+    if (last) {
+      const more = await getPool().query(
+        `SELECT EXISTS (
+           SELECT 1 FROM cloud_documents
+           WHERE user_id = $1 AND (server_updated_at, id) > ($2::timestamptz, $3::text)
+         ) AS more`,
+        [auth.userId, last.serverUpdatedAt, last.id],
+      );
+      if (more.rows[0]?.more === true) nextCursor = dateCursorFromRow(last);
+    }
     const items = rows.map(({ id: _id, ...item }) => item);
     return Response.json(
-      { items, nextCursor: last ? dateCursorFromRow(last) : null },
+      { items, nextCursor },
       { headers: noStore },
     );
   } catch {
@@ -150,6 +158,11 @@ export async function PUT(request: NextRequest) {
 
   const auth = await authenticate(request);
   if (!auth.ok) return auth.response;
+
+  const contentLength = request.headers.get('content-length');
+  if (contentLength && Number.isFinite(Number(contentLength)) && Number(contentLength) > MAX_REQUEST_BYTES) {
+    return jsonError('CLOUD_DOCUMENT_PAYLOAD_TOO_LARGE', 413);
+  }
 
   let rawBody: string;
   try {
