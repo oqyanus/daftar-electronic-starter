@@ -71,15 +71,16 @@ test('cloud document input validates identity, dates, versions and explicit base
   expectCode(() => validateCloudDocumentInput({ ...validInput, schemaVersion: 99 }), 'CLOUD_DOCUMENT_VERSION_UNSUPPORTED');
 });
 
-test('cloud documents preserve tombstones and normalize accepted dates', () => {
+test('cloud documents preserve tombstones, normalize client dates and retain server microseconds', () => {
+  const serverVersion = '2026-11-25 11:59:00.123456+00';
   const input = validateCloudDocumentInput({
     ...validInput,
     clientUpdatedAt: '2026-11-25T12:00:00+00:00',
-    baseServerUpdatedAt: '2026-11-25T11:59:00.000Z',
+    baseServerUpdatedAt: serverVersion,
     deletedAt: '2026-11-25T12:01:00.000Z',
   });
   assert.equal(input.clientUpdatedAt, '2026-11-25T12:00:00.000Z');
-  assert.equal(input.baseServerUpdatedAt, '2026-11-25T11:59:00.000Z');
+  assert.equal(input.baseServerUpdatedAt, serverVersion);
   assert.equal(input.deletedAt, '2026-11-25T12:01:00.000Z');
 });
 
@@ -118,6 +119,8 @@ test('cloud documents API scopes reads and writes to the authenticated owner and
   assert.match(route, /AND server_updated_at = \$8::timestamptz/);
   assert.match(route, /ON CONFLICT \(user_id, client_document_id\) DO NOTHING/);
   assert.match(route, /REQUEST_ORIGIN_NOT_ALLOWED/);
+  assert.match(route, /MAX_CLOUD_DOCUMENT_RESPONSE_BYTES/);
+  assert.match(route, /SUM\(octet_length\("encryptedPayload"\)\)/);
   assert.match(route, /validateCloudDocumentInput\(body\)/);
   assert.doesNotMatch(route, /DELETE FROM cloud_documents/i);
 });
