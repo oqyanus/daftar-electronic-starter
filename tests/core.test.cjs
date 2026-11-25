@@ -376,6 +376,28 @@ test('bulk invitation execution is admin-only, bounded, OTP-based and forces a p
   assert.match(passwordPanel, /loginIdentifier/);
 });
 
+
+test('admin import history reports SMS invitations and keeps imported login/contact emails distinct', () => {
+  const panels = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  const importPanel = fs.readFileSync(path.join(__dirname, '../components/AdminBulkImport.tsx'), 'utf8');
+  const schema = fs.readFileSync(path.join(__dirname, '../lib/server/schema.ts'), 'utf8');
+
+  assert.ok(panels.includes('contactEmail: user.contactEmail'));
+  assert.ok(panels.includes('phoneNumberVerified: user.phoneNumberVerified'));
+  assert.ok(panels.includes('mustChangePassword: user.mustChangePassword'));
+  assert.ok(panels.includes('report: bulkImportJobs.report'));
+  assert.ok(dashboard.includes('contactEmail:string|null'));
+  assert.ok(dashboard.includes('ایمیل تماس'));
+  assert.ok(dashboard.includes('نیازمند تغییر رمز'));
+  assert.ok(importPanel.includes('report: Record<string, unknown>'));
+  assert.ok(importPanel.includes("reportNumber(item.report, 'invitedCount')"));
+  assert.ok(importPanel.includes("reportNumber(item.report, 'invitationDeliveryFailures')"));
+  assert.ok(importPanel.includes('دعوت ارسال‌شده'));
+  assert.ok(importPanel.includes('ارسال ناموفق'));
+  assert.ok(schema.includes("contactEmail: text('contact_email')"));
+});
+
 test('calculator respects precedence and Persian digits', () => {
   assert.equal(evaluateExpression('۱۲۵ + ۷۵ × ۳'), 350);
   assert.equal(evaluateExpression('(۱۲۵ + ۷۵) × ۳'), 600);
