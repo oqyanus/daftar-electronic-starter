@@ -8,7 +8,7 @@ import {
 
 export async function getAccountPanelData(userId: string) {
   const db = getDb();
-  const [subs, payments, devices, memberships, docs, plans, prices] = await Promise.all([
+  const [subs, payments, devices, memberships, docs, plans, prices, sandboxSetting, sandboxProviderRows] = await Promise.all([
     db.select({ id: subscriptions.id, status: subscriptions.status, amount: subscriptions.amount, currencyCode: subscriptions.currencyCode, startsAt: subscriptions.startsAt, endsAt: subscriptions.endsAt, createdAt: subscriptions.createdAt, planTitle: subscriptionPlans.title, planTier: subscriptionPlans.tier })
       .from(subscriptions).leftJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id)).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(20),
     db.select({ id: paymentTransactions.id, provider: paymentTransactions.provider, amount: paymentTransactions.amount, currencyCode: paymentTransactions.currencyCode, status: paymentTransactions.status, providerReference: paymentTransactions.providerReference, createdAt: paymentTransactions.createdAt })
@@ -24,6 +24,16 @@ export async function getAccountPanelData(userId: string) {
     db.select({ id: planPrices.id, planId: planPrices.planId, currencyCode: planPrices.currencyCode, amount: planPrices.amount })
       .from(planPrices).innerJoin(currencies, eq(planPrices.currencyCode, currencies.code))
       .where(and(eq(planPrices.enabled, true), eq(currencies.enabled, true))).limit(100),
+    db.select({ value: systemSettings.value }).from(systemSettings)
+      .where(eq(systemSettings.key, 'sandbox_payments_enabled')).limit(1),
+    db.select({
+      id: paymentProviders.id,
+      code: paymentProviders.code,
+      title: paymentProviders.title,
+      supportedCurrencies: paymentProviders.supportedCurrencies,
+    }).from(paymentProviders)
+      .where(and(eq(paymentProviders.enabled, true), eq(paymentProviders.providerType, 'sandbox')))
+      .orderBy(paymentProviders.title).limit(20),
   ]);
   const activeSubscriptions = subs.filter((x) => x.status === 'active').length;
   const pendingPayments = payments.filter((x) => x.status === 'pending').length;
@@ -36,6 +46,11 @@ export async function getAccountPanelData(userId: string) {
     memberships: memberships.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
     plans: plans.map((x) => ({ ...x, features: x.features ?? [] })),
     prices: prices.map((x) => ({ ...x, amount: String(x.amount) })),
+    sandboxPaymentsEnabled: sandboxSetting[0]?.value === true,
+    sandboxProviders: sandboxProviderRows.map((provider) => ({
+      ...provider,
+      supportedCurrencies: Array.isArray(provider.supportedCurrencies) ? provider.supportedCurrencies : [],
+    })),
   };
 }
 
