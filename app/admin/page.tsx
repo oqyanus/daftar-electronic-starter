@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { getAuth, isCloudAuthConfigured } from '@/lib/server/auth';
 import { isCurrentUserAdmin } from '@/lib/server/authorization';
 import { getAdminPanelData } from '@/lib/server/panels';
+import { getCloudConfigStatus } from '@/lib/server/cloud-config';
 import AdminDashboard from '@/components/AdminDashboard';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export default async function AdminPage() {
     if (!current?.user) return <Notice title="ورود مدیر لازم است" body="برای دسترسی به مرکز مدیریت، ابتدا با حساب مجاز وارد شوید." />;
     if (!(await isCurrentUserAdmin())) return <Notice title="دسترسی مجاز نیست" body="این حساب مجوز مدیریت DAAP را ندارد." />;
     const data = await getAdminPanelData();
-    return <AdminDashboard data={data} currentUserId={current.user.id} />;
+    return <AdminDashboard data={data} currentUserId={current.user.id} smsDeliveryConfigured={getCloudConfigStatus().smsDeliveryConfigured} />;
   } catch {
     return <Notice title="داده‌های مدیریت در دسترس نیست" body="اتصال پایگاه داده یا ساختار جداول آماده نیست. هیچ مهاجرت یا تغییری در پایگاه داده به‌صورت خودکار اجرا نشده است." />;
   }
