@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { getDb } from './db';
 import {
-  auditLogs, bulkImportJobs, cloudDocuments, organizationMemberships,
+  auditLogs, bulkImportJobs, cloudDocuments, currencies, organizationMemberships,
   organizations, paymentTransactions, planPrices, subscriptionPlans,
   subscriptions, systemSettings, user, userDevices,
 } from './schema';
@@ -40,7 +40,7 @@ export async function getAccountPanelData(userId: string) {
 
 export async function getAdminPanelData() {
   const db = getDb();
-  const [usersCount, activeUsers, bannedUsers, organizationsCount, subscriptionsCount, pendingSubscriptions, paymentsCount, pendingPayments, documentsCount, users, subscriptionsRows, payments, organizationsRows, plans, prices, audits, imports, settings] = await Promise.all([
+  const [usersCount, activeUsers, bannedUsers, organizationsCount, subscriptionsCount, pendingSubscriptions, paymentsCount, pendingPayments, documentsCount, users, subscriptionsRows, payments, organizationsRows, plans, prices, audits, imports, settings, currencyRows] = await Promise.all([
     db.select({ value: count() }).from(user),
     db.select({ value: count() }).from(user).where(eq(user.banned, false)),
     db.select({ value: count() }).from(user).where(eq(user.banned, true)),
@@ -59,6 +59,8 @@ export async function getAdminPanelData() {
     db.select({ id: auditLogs.id, action: auditLogs.action, entityType: auditLogs.entityType, entityId: auditLogs.entityId, actorUserId: auditLogs.actorUserId, createdAt: auditLogs.createdAt, metadata: auditLogs.metadata }).from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(100),
     db.select({ id: bulkImportJobs.id, fileName: bulkImportJobs.fileName, status: bulkImportJobs.status, totalRows: bulkImportJobs.totalRows, createdCount: bulkImportJobs.createdCount, skippedCount: bulkImportJobs.skippedCount, failedCount: bulkImportJobs.failedCount, createdAt: bulkImportJobs.createdAt }).from(bulkImportJobs).orderBy(desc(bulkImportJobs.createdAt)).limit(50),
     db.select({ key: systemSettings.key, value: systemSettings.value, updatedAt: systemSettings.updatedAt }).from(systemSettings).orderBy(systemSettings.key).limit(100),
+    db.select({ code: currencies.code, name: currencies.name, symbol: currencies.symbol, kind: currencies.kind, decimalPlaces: currencies.decimalPlaces })
+      .from(currencies).where(eq(currencies.enabled, true)).orderBy(currencies.code).limit(100),
   ]);
   return {
     summary: { users: Number(usersCount[0]?.value ?? 0), activeUsers: Number(activeUsers[0]?.value ?? 0), bannedUsers: Number(bannedUsers[0]?.value ?? 0), organizations: Number(organizationsCount[0]?.value ?? 0), subscriptions: Number(subscriptionsCount[0]?.value ?? 0), pendingSubscriptions: Number(pendingSubscriptions[0]?.value ?? 0), payments: Number(paymentsCount[0]?.value ?? 0), pendingPayments: Number(pendingPayments[0]?.value ?? 0), cloudDocuments: Number(documentsCount[0]?.value ?? 0) },
@@ -71,5 +73,6 @@ export async function getAdminPanelData() {
     audits: audits.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
     imports: imports.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
     settings: settings.filter((x) => !/(secret|token|password|private|api.?key)/i.test(x.key)).map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),
+    currencies: currencyRows,
   };
 }
