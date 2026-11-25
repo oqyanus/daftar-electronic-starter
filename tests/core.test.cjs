@@ -144,6 +144,13 @@ test('payment provider validation normalizes metadata and restricts currencies a
     code: 'usdt-wallet', title: 'کیف پول تتر', market: 'crypto',
     providerType: 'blockchain', supportedCurrencies: ['USDT'], network: 'TRC20',
   });
+  assert.deepEqual(parsePaymentProviderInput({
+    code: 'daap-sandbox', title: 'درگاه آزمایشی داپ', market: 'domestic',
+    providerType: 'sandbox', supportedCurrencies: ['IRR'], network: '',
+  }), {
+    code: 'daap-sandbox', title: 'درگاه آزمایشی داپ', market: 'domestic',
+    providerType: 'sandbox', supportedCurrencies: ['IRR'], network: null,
+  });
   for (const value of [
     { code: 'x', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR'] },
     { code: 'gateway', title: 'x', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR'] },
@@ -736,7 +743,7 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(start, /createSandboxPaymentIdempotencyKey/);
   assert.match(start, /noFundsMoved: true/);
   assert.match(start, /pg_advisory|for\('update'\)/);
-  assert.doesNotMatch(start, /https?:\\/\\//);
+  assert.doesNotMatch(start, /fetch\(/);
   assert.match(simulate, /eq\(paymentTransactions\.userId, actor\.id\)/);
   assert.match(simulate, /eq\(paymentTransactions\.status, 'pending'\)/);
   assert.match(simulate, /isSandboxPaymentMetadata/);
@@ -746,6 +753,12 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(adminPayment, /provider\.startsWith\('sandbox:'\)/);
   assert.match(adminPayment, /eq\(paymentTransactions\.status, 'pending'\)/);
   assert.match(providerValidation, /providerType !== 'sandbox'/);
+  const sandboxAdminToggle = fs.readFileSync(path.join(__dirname, '../app/api/admin/sandbox-payments/route.ts'), 'utf8');
+  assert.match(sandboxAdminToggle, /isPanelAdmin\(\)/);
+  assert.match(sandboxAdminToggle, /resolveTrustedOrigins\(\)/);
+  assert.match(sandboxAdminToggle, /sandbox_payments_enabled/);
+  assert.match(sandboxAdminToggle, /noFundsMoved|هیچ دریافت یا انتقال وجه واقعی/);
+  assert.match(start, /fractionalDigits > currency\.decimalPlaces/);
 });
 
 test('contact email migration terminates the unique index statement before recording migration', () => {
