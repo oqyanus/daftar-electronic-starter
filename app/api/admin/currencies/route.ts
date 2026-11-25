@@ -13,18 +13,20 @@ export async function POST(request: Request) {
     const input = parseCurrencyInput(await request.json());
     if (!input) return NextResponse.json({ error: 'کد، نام، نماد یا تعداد اعشار ارز معتبر نیست.' }, { status: 400 });
 
-    await getDb().insert(currencies).values({
+    const rows = await getDb().insert(currencies).values({
       ...input,
       enabled: true,
       createdAt: new Date(),
       updatedAt: new Date(),
-    });
+    }).onConflictDoNothing({ target: currencies.code }).returning({ code: currencies.code });
+    if (!rows.length) return NextResponse.json({ error: 'این کد ارز قبلاً ثبت شده است.' }, { status: 409 });
+
     await writePanelAudit(actor.id, 'currency.created', 'currency', input.code, {
       kind: input.kind,
       decimalPlaces: input.decimalPlaces,
     });
     return NextResponse.json({ message: 'ارز جدید ثبت شد.' }, { status: 201 });
   } catch {
-    return NextResponse.json({ error: 'ثبت ارز انجام نشد؛ کد ارز ممکن است تکراری باشد.' }, { status: 409 });
+    return NextResponse.json({ error: 'ثبت ارز انجام نشد.' }, { status: 503 });
   }
 }
