@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-daap}
+      POSTGRES_USER: ${POSTGRES_USER:-daap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/env.production}
+    volumes:
+      - daap_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - daap_private
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-daap}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/env.production}@db:5432/${POSTGRES_DB:-daap}
+      DATABASE_SSL: "disable"
+      DATABASE_SSL_REJECT_UNAUTHORIZED: "true"
+      DATABASE_POOL_MAX: "10"
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in deploy/env.production}
+      BETTER_AUTH_URL: https://${DAAP_DOMAIN:?Set DAAP_DOMAIN in deploy/env.production}
+      BETTER_AUTH_TRUSTED_ORIGINS: https://${DAAP_DOMAIN}
+      DAAP_SMS_WEBHOOK_URL: ${DAAP_SMS_WEBHOOK_URL:-}
+      DAAP_SMS_WEBHOOK_TOKEN: ${DAAP_SMS_WEBHOOK_TOKEN:-}
+      DAAP_SMS_SENDER: ${DAAP_SMS_SENDER:-DAAP}
+      DAAP_SMS_TEMPLATE: ${DAAP_SMS_TEMPLATE:-daap-login}
+      DAAP_SMS_IMPORT_TEMPLATE: ${DAAP_SMS_IMPORT_TEMPLATE:-}
+      DAAP_EMAIL_WEBHOOK_URL: ${DAAP_EMAIL_WEBHOOK_URL:-}
+      DAAP_EMAIL_WEBHOOK_TOKEN: ${DAAP_EMAIL_WEBHOOK_TOKEN:-}
+    expose:
+      - "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - daap_private
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DAAP_DOMAIN: ${DAAP_DOMAIN:?Set DAAP_DOMAIN in deploy/env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_started
+    networks:
+      - daap_private
+
+volumes:
+  daap_postgres:
+  caddy_data:
+  caddy_config:
+
+networks:
+  daap_private:
+    driver: bridge

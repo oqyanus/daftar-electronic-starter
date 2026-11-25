@@ -21,3 +21,6 @@ local.properties
 *.iml
 *.apk
 *.aab
+
+# VPS deployment secrets (never commit)
+deploy/env.production

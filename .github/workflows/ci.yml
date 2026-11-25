@@ -43,3 +43,6 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Validate production Docker Compose configuration
+        run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
