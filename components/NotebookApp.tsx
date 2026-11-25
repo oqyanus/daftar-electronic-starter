@@ -22,7 +22,16 @@ import { evaluateExpression, findCalculationInText, formatCalculationResult } fr
 import { composeInlineContent, imageToken, splitInlineContent, type InlinePart, plainTextFromInlineContent } from '@/lib/inline-content';
 import { importDocxFile } from '@/lib/docx-import';
 import { createNotebookDocx } from '@/lib/docx-export';
-import { createInkRecognitionRequest, sendInkRecognitionRequest, validateNativeInkResult, type InkRecognitionLanguage } from '@/lib/ink-recognition';
+import {
+  createInkRecognitionRequest,
+  sendInkRecognitionRequest,
+  validateNativeInkResult,
+  validateNativeInkModelStatus,
+  requestInkModelStatus,
+  downloadInkModel,
+  type InkRecognitionLanguage,
+  type NativeInkModelState,
+} from '@/lib/ink-recognition';
 import { normalizeWordClipboardHtml, plainTextFromHtml, sanitizeRichHtml } from '@/lib/rich-html';
 import RichTextEditor, { type RichTextEditorHandle } from '@/components/RichTextEditor';
 import LocalVaultTransferDialog from '@/components/LocalVaultTransferDialog';
@@ -128,6 +137,16 @@ export default function NotebookApp() {
   const [inkWritingPercent, setInkWritingPercent] = useState(75);
   const [inkLanguage, setInkLanguage] = useState<InkRecognitionLanguage>('fa');
   const [inkRecognitionBusy, setInkRecognitionBusy] = useState(false);
+  const [nativeInkAvailable, setNativeInkAvailable] = useState(false);
+  const [inkModelStates, setInkModelStates] = useState<Partial<Record<InkRecognitionLanguage, NativeInkModelState>>>({});
+  const selectedInkModelState: NativeInkModelState = inkModelStates[inkLanguage] || 'checking';
+  const inkModelStateLabels: Record<NativeInkModelState, string> = {
+    checking: 'در حال بررسی',
+    'not-downloaded': 'دریافت نشده',
+    downloading: 'در حال دریافت',
+    ready: 'آماده',
+    error: 'خطا در دریافت',
+  };
   const pendingInkRecognitionRef = useRef<string | null>(null);
   const strokeStartedAtRef = useRef(0);
   const [calendarDialog, setCalendarDialog] = useState(false);
@@ -199,13 +218,32 @@ export default function NotebookApp() {
       persistImmediately(updatedPage);
       setStatus('متن تشخیص‌داده‌شده در بخش پایین قرار گرفت؛ دست‌نوشته اصلی حفظ شد.');
     };
+    const handleInkModelStatus = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (!validateNativeInkModelStatus(detail)) return;
+      setInkModelStates((current) => ({ ...current, [detail.language]: detail.state }));
+      if (detail.error) setStatus(`وضعیت مدل تشخیص: ${detail.error}`);
+    };
     window.addEventListener('daap:editor-message', handleEditorMessage);
     window.addEventListener('daap:ink-recognition-result', handleInkRecognition);
+    window.addEventListener('daap:ink-model-status', handleInkModelStatus);
     return () => {
       window.removeEventListener('daap:editor-message', handleEditorMessage);
       window.removeEventListener('daap:ink-recognition-result', handleInkRecognition);
+      window.removeEventListener('daap:ink-model-status', handleInkModelStatus);
     };
   }, []);
+
+  useEffect(() => {
+    const available = typeof window !== 'undefined' && !!window.DAAPNativeInk?.postMessage;
+    setNativeInkAvailable(available);
+    if (available) {
+      setInkModelStates((current) => ({ ...current, [inkLanguage]: 'checking' }));
+      if (!requestInkModelStatus(makeId(), inkLanguage)) {
+        setInkModelStates((current) => ({ ...current, [inkLanguage]: 'error' }));
+      }
+    }
+  }, [inkLanguage]);
 
   const refresh = useCallback(async () => {
     let timeoutId: number | undefined;
@@ -1110,6 +1148,18 @@ export default function NotebookApp() {
     saveUserPreferences({ calendar: calendarType, inkLanguage: language, savedAt: now() });
   }
 
+  function downloadSelectedInkModel() {
+    if (typeof window === 'undefined' || !window.DAAPNativeInk?.postMessage) {
+      setStatus('دریافت مدل تشخیص فقط در نسخه Android داپ در دسترس است.');
+      return;
+    }
+    setInkModelStates((current) => ({ ...current, [inkLanguage]: 'downloading' }));
+    if (!downloadInkModel(makeId(), inkLanguage)) {
+      setInkModelStates((current) => ({ ...current, [inkLanguage]: 'error' }));
+      setStatus('ارسال درخواست دریافت مدل تشخیص انجام نشد.');
+    }
+  }
+
   function requestInkRecognition() {
     if (!activePage) return;
     const strokes = activePage.inkStrokes || [];
@@ -1226,7 +1276,13 @@ export default function NotebookApp() {
                 <button onClick={() => { const strokes = [...(activePage.inkStrokes || [])]; strokes.pop(); updatePage({ inkStrokes: strokes }, true); }} title="واگرد آخرین خط"><Undo2 size={15}/></button>
                 <button onClick={() => { void askConfirm('پاک‌کردن دست‌نوشته', 'تمام دست‌نوشته این صفحه پاک شود؟').then((confirmed) => { if (confirmed) updatePage({ inkStrokes: [] }, true); }); }} title="پاک‌کردن دست‌نوشته"><Eraser size={15}/></button>
                 <label className="ink-language-control">زبان تشخیص <select value={inkLanguage} onChange={(event) => changeInkLanguage(event.target.value as InkRecognitionLanguage)}><option value="fa">فارسی</option><option value="en-US">English (US)</option></select></label>
-                <button type="button" className="outline" onClick={requestInkRecognition} disabled={inkRecognitionBusy || !(activePage.inkStrokes || []).length}><Sparkles size={14}/>{inkRecognitionBusy ? 'در حال تشخیص…' : 'تشخیص دست‌خط'}</button>
+                {nativeInkAvailable && <div className="ink-model-controls">
+                  <small>مدل {inkLanguage === 'fa' ? 'فارسی' : 'انگلیسی'}: {inkModelStateLabels[selectedInkModelState]}</small>
+                  <button type="button" className="outline" onClick={downloadSelectedInkModel} disabled={selectedInkModelState === 'downloading' || selectedInkModelState === 'ready'}>
+                    {selectedInkModelState === 'downloading' ? 'در حال دریافت مدل…' : selectedInkModelState === 'ready' ? 'مدل آماده است' : selectedInkModelState === 'error' ? 'تلاش مجدد دریافت مدل' : 'دریافت مدل تشخیص'}
+                  </button>
+                </div>}
+                <button type="button" className="outline" onClick={requestInkRecognition} disabled={inkRecognitionBusy || !(activePage.inkStrokes || []).length || (nativeInkAvailable && selectedInkModelState === 'downloading')}><Sparkles size={14}/>{inkRecognitionBusy ? 'در حال تشخیص…' : nativeInkAvailable && selectedInkModelState === 'downloading' ? 'در انتظار آماده‌شدن مدل…' : 'تشخیص دست‌خط'}</button>
               </div>
               <svg className="ink-canvas" viewBox="0 0 1000 1414" preserveAspectRatio="none" onPointerDown={startStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke} aria-label="ناحیه دست‌نویسی بالای همان صفحه؛ متن تایپی در پایین"><rect x="0" y="0" width="1000" height="1414" fill="transparent"/>{(activePage.inkStrokes || []).map((stroke) => <path key={stroke.id} d={strokePath(stroke)} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round"/>)}{draftStroke && <path d={strokePath(draftStroke)} fill="none" stroke={draftStroke.color} strokeWidth={draftStroke.width} strokeLinecap="round" strokeLinejoin="round"/>}</svg>
               <div className="ink-transcription mixed-text-area">

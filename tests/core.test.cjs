@@ -9,7 +9,7 @@ const { isSafeEmbeddedImageDataUrl, normalizeExportFontSize, normalizeExportImag
 const { composeInlineContent, imageToken, plainTextFromInlineContent, splitInlineContent } = require('../.test-build/inline-content.js');
 const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/page-styles.js');
 const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
-const { createInkRecognitionRequest, validateNativeInkResult } = require('../.test-build/ink-recognition.js');
+const { createInkRecognitionRequest, validateNativeInkResult, validateNativeInkModelStatus, requestInkModelStatus, downloadInkModel } = require('../.test-build/ink-recognition.js');
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
@@ -558,6 +558,23 @@ test('digital ink recognition result validation rejects malformed or unrelated m
   assert.equal(validateNativeInkResult({ type: 'other', requestId: 'r', pageId: 'p', language: 'fa' }), false);
 });
 
+test('native handwriting model status accepts only supported languages and states', () => {
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-1', language: 'fa', state: 'ready',
+  }), true);
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-2', language: 'en-US', state: 'downloading',
+  }), true);
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-3', language: 'xx', state: 'ready',
+  }), false);
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-4', language: 'fa', state: 'complete',
+  }), false);
+  assert.equal(requestInkModelStatus('status-5', 'fa'), false);
+  assert.equal(downloadInkModel('download-1', 'en-US'), false);
+});
+
 test('ink timestamps remain optional to keep older locally saved pages readable', () => {
   const legacyPoint = { x: 12, y: 34, pressure: 0.5 };
   assert.equal(legacyPoint.t, undefined);
@@ -572,9 +589,42 @@ test('handwriting UI exposes language choice and keeps original ink separate fro
   assert.match(app, /option value=\"fa\"/);
   assert.match(app, /option value=\"en-US\"/);
   assert.match(app, /DAAPNativeInk/);
+  assert.match(app, /ink-model-controls/);
+  assert.match(app, /downloadInkModel/);
+  assert.match(app, /validateNativeInkModelStatus/);
   assert.match(app, /transcriptionText: recognizedText/);
   assert.match(app, /inkStrokes: \[\.\.\.\(activePage\?\.inkStrokes \?\? \[\]\), stroke\]/);
   assert.match(app, /دست‌نوشته اصلی حفظ شد/);
+});
+
+
+test('browser, PWA and Android branding reuse the official original DAAP logo', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '../app/layout.tsx'), 'utf8');
+  const manifest = fs.readFileSync(path.join(__dirname, '../public/manifest.webmanifest'), 'utf8');
+  const worker = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  const gradle = fs.readFileSync(path.join(__dirname, '../native/android-app/app/build.gradle.kts'), 'utf8');
+  const launcher = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'), 'utf8');
+  assert.match(layout, /url: '\/daap-logo\.png'/);
+  assert.match(layout, /apple: \[\{ url: '\/daap-logo\.png'/);
+  assert.match(manifest, /"src": "\/daap-logo\.png"/);
+  assert.match(worker, /precacheOptionalAsset\(cache, '\/daap-logo\.png'\)/);
+  assert.match(worker, /daftar-shell-v27/);
+  assert.doesNotMatch(worker, /icon-192\.png|icon-512\.png|apple-touch-icon\.png|\/icon\.svg/);
+  assert.match(gradle, /public\/daap-logo\.png/);
+  assert.match(launcher, /@mipmap\/daap_original_logo/);
+  for (const legacyIcon of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon.svg']) {
+    assert.equal(fs.existsSync(path.join(__dirname, '../public', legacyIcon)), false);
+  }
+});
+
+test('Android bridge supports model status, explicit download and retryable failure events', () => {
+  const bridge = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/java/ir/daap/app/DaapInkJavascriptBridge.kt'), 'utf8');
+  assert.match(bridge, /"ink-model-status"/);
+  assert.match(bridge, /"download-ink-model"/);
+  assert.match(bridge, /downloadsInFlight/);
+  assert.match(bridge, /"daap:ink-model-status"/);
+  assert.match(bridge, /DownloadConditions\.Builder\(\)/);
+  assert.match(bridge, /"error"/);
 });
 
 
@@ -623,7 +673,7 @@ test('approved DAAP logo is used on notebook covers, the open notebook header, a
   assert.match(admin, /src="\/daap-logo\.png"/);
   assert.match(css, /\.notebook-cover-logo\s*\{/);
   assert.match(css, /\.editor-brand-logo\s*\{/);
-  assert.match(sw, /daftar-shell-v26/);
+  assert.match(sw, /daftar-shell-v27/);
   assert.match(sw, /url\.pathname === '\/daap-logo\.png'/);
   assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });
@@ -975,7 +1025,7 @@ test('PWA service worker keeps the offline fallback mandatory and optional asset
   const installSection = worker.slice(installStart, activateStart);
   const fetchSection = worker.slice(fetchStart);
 
-  assert.match(worker, /const CACHE_NAME = 'daftar-shell-v26'/);
+  assert.match(worker, /const CACHE_NAME = 'daftar-shell-v27'/);
   assert.match(installSection, /await cache\.add\(OFFLINE_FALLBACK\)/);
   assert.match(installSection, /precacheOptionalAsset\(cache, '\/daap-logo\.png'\)/);
   assert.match(installSection, /precacheOptionalAsset\(cache, '\/vendor\/jszip\.min\.js'\)/);
@@ -997,8 +1047,9 @@ test('PWA service worker keeps the offline fallback mandatory and optional asset
   assert.match(registration, /register\('\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)/);
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'standalone');
-  assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'));
-  assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512'));
+  assert.equal(manifest.icons.length, 1);
+  assert.equal(manifest.icons[0].src, '/daap-logo.png');
+  assert.equal(manifest.icons[0].sizes, '318x311');
 });
 
 test('PWA install guide explains first online cache fill and device-local storage boundary', () => {
@@ -1019,6 +1070,10 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   const settingsGradle = fs.readFileSync(path.join(__dirname, '../native/android-app/settings.gradle.kts'), 'utf8');
 
   assert.match(activity, /validateStartUrl\(BuildConfig\.DAAP_START_URL\)/);
+  const splashStyles = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/res/values-v31/styles.xml'), 'utf8');
+  assert.match(activity, /setTheme\(R\.style\.AppTheme\)/);
+  assert.match(splashStyles, /android:windowSplashScreenAnimatedIcon/);
+  assert.doesNotMatch(splashStyles, /android:postSplashScreenTheme/);
   assert.match(activity, /scheme\.equals\("https"/);
   assert.match(activity, /host\.endsWith\("\.invalid"\)/);
   assert.match(activity, /uri\.userInfo != null/);

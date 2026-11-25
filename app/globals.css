@@ -2068,3 +2068,10 @@ body::before {
 .daap-panel-import .daap-panel-table td:last-child{min-width:210px;white-space:normal;color:#e6c9a0}
 .daap-panel-import .daap-panel-message{margin-top:10px}
 @media(max-width:640px){.daap-panel-import-file{display:flex;width:100%}.daap-panel-import .daap-panel-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Native handwriting model status and explicit retry/download action. */
+.ink-model-controls{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;padding:3px 7px;border:1px solid #e8d7b3;border-radius:8px;background:#fffaf0}
+.ink-model-controls small{font-size:9px;color:#735821;white-space:nowrap}
+.ink-model-controls button{font-size:9px;padding:5px 8px}
+.ink-model-controls button:disabled{opacity:.65;cursor:default}

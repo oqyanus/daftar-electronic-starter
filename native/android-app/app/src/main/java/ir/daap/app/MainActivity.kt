@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 12+ shows the system splash using DaapSplashTheme; restore the normal app theme before creating views.
+        setTheme(R.style.AppTheme)
 
         val configuredUri = validateStartUrl(BuildConfig.DAAP_START_URL)
         if (configuredUri == null) {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'daftar-';
-const CACHE_NAME = 'daftar-shell-v26';
+const CACHE_NAME = 'daftar-shell-v27';
 const APP_ROOT = '/';
 const OFFLINE_FALLBACK = '/offline.html';
 
@@ -118,11 +118,7 @@ self.addEventListener('fetch', (event) => {
   const isBuildAsset = url.pathname.startsWith('/_next/static/');
   const isAppAsset = isBuildAsset
     || url.pathname === '/manifest.webmanifest'
-    || url.pathname === '/icon.svg'
     || url.pathname === '/daap-logo.png'
-    || url.pathname === '/icon-192.png'
-    || url.pathname === '/icon-512.png'
-    || url.pathname === '/apple-touch-icon.png'
     || url.pathname === '/sw.js'
     || url.pathname === '/vendor/jszip.min.js'
     || url.pathname === OFFLINE_FALLBACK;
