@@ -30,7 +30,7 @@ const subscriptionStatusLabel = (status: string) => ({
   sandbox_declined: 'رد آزمایشی',
 }[status] || status);
 
-export default function AccountDashboard({ user, data, dataError, hasPassword }: { user: { id: string; name: string; email: string }; data: AccountData | null; dataError: string; hasPassword: boolean }) {
+export default function AccountDashboard({ user, data, dataError, hasPassword = true }: { user: { id: string; name: string; email: string }; data: AccountData | null; dataError: string; hasPassword?: boolean }) {
   const [name, setName] = useState(user.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
