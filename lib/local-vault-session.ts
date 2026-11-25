@@ -1,12 +1,15 @@
 /**
  * In-memory lifecycle for an unlocked local-vault key.
  * The key is never persisted here; callers activate it only after unlock.
+ * Same-origin tabs are notified when an unlocked session is locked.
  */
 const LOCK_EVENT = 'daap:local-vault-locked';
+const LOCK_SIGNAL_KEY = 'daap:local-vault-lock-signal-v1';
 export const LOCAL_VAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 let activeKey: CryptoKey | null = null;
 let pageLifecycleInstalled = false;
 let inactivityTimer: number | null = null;
+let lockSignalSequence = 0;
 
 function isUsableVaultKey(key: CryptoKey): boolean {
   return key.type === 'secret'
@@ -21,6 +24,27 @@ function clearInactivityTimer(): void {
     window.clearTimeout(inactivityTimer);
   }
   inactivityTimer = null;
+}
+
+/** Best-effort same-origin notification; the signal contains no secret material. */
+function signalOtherTabsToLock(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCK_SIGNAL_KEY, `${Date.now()}-${++lockSignalSequence}`);
+  } catch {
+    // The current tab must still lock if storage is unavailable or blocked.
+  }
+}
+
+function handleCrossTabStorage(event: StorageEvent): void {
+  if (event.key !== LOCK_SIGNAL_KEY || !event.newValue) return;
+  const wasUnlocked = activeKey !== null;
+  activeKey = null;
+  clearInactivityTimer();
+  if (wasUnlocked && typeof window !== 'undefined') {
+    // Do not rebroadcast a lock received from another tab.
+    window.dispatchEvent(new Event(LOCK_EVENT));
+  }
 }
 
 function scheduleInactivityLock(): void {
@@ -47,6 +71,7 @@ export function lockLocalVaultSession(): boolean {
   clearInactivityTimer();
   if (wasUnlocked && typeof window !== 'undefined') {
     window.dispatchEvent(new Event(LOCK_EVENT));
+    signalOtherTabsToLock();
   }
   return wasUnlocked;
 }
@@ -58,6 +83,7 @@ function installPageLifecycleLock(): void {
   window.addEventListener('keydown', handleActivity);
   window.addEventListener('touchstart', handleActivity, { passive: true });
   window.addEventListener('wheel', handleActivity, { passive: true });
+  window.addEventListener('storage', handleCrossTabStorage);
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVisibilityChange);
   }
