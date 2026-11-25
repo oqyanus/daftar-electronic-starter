@@ -26,6 +26,16 @@ export type NativeInkRecognitionResult = {
   engine?: string;
 };
 
+export type NativeInkModelState = 'checking' | 'not-downloaded' | 'downloading' | 'ready' | 'error';
+
+export type NativeInkModelStatus = {
+  type: 'daap:ink-model-status';
+  requestId: string;
+  language: InkRecognitionLanguage;
+  state: NativeInkModelState;
+  error?: string;
+};
+
 export type NativeInkBridge = { postMessage: (message: string) => void };
 
 declare global {
@@ -118,4 +128,33 @@ export function sendInkRecognitionRequest(request: NativeInkRecognitionRequest):
   if (typeof window === 'undefined' || !window.DAAPNativeInk?.postMessage) return false;
   window.DAAPNativeInk.postMessage(JSON.stringify(request));
   return true;
+}
+
+export function validateNativeInkModelStatus(value: unknown): value is NativeInkModelStatus {
+  if (!value || typeof value !== 'object') return false;
+  const status = value as Partial<NativeInkModelStatus>;
+  return status.type === 'daap:ink-model-status'
+    && typeof status.requestId === 'string'
+    && (status.language === 'fa' || status.language === 'en-US')
+    && (status.state === 'checking' || status.state === 'not-downloaded'
+      || status.state === 'downloading' || status.state === 'ready' || status.state === 'error')
+    && (status.error === undefined || typeof status.error === 'string');
+}
+
+function sendInkModelCommand(
+  type: 'ink-model-status' | 'download-ink-model',
+  requestId: string,
+  language: InkRecognitionLanguage
+): boolean {
+  if (typeof window === 'undefined' || !window.DAAPNativeInk?.postMessage) return false;
+  window.DAAPNativeInk.postMessage(JSON.stringify({ type, requestId, language }));
+  return true;
+}
+
+export function requestInkModelStatus(requestId: string, language: InkRecognitionLanguage): boolean {
+  return sendInkModelCommand('ink-model-status', requestId, language);
+}
+
+export function downloadInkModel(requestId: string, language: InkRecognitionLanguage): boolean {
+  return sendInkModelCommand('download-ink-model', requestId, language);
 }
