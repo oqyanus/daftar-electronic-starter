@@ -759,6 +759,17 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(sandboxAdminToggle, /sandbox_payments_enabled/);
   assert.match(sandboxAdminToggle, /noFundsMoved|هیچ دریافت یا انتقال وجه واقعی/);
   assert.match(start, /fractionalDigits > currency\.decimalPlaces/);
+  const accountPanel = fs.readFileSync(path.join(__dirname, '../components/AccountDashboard.tsx'), 'utf8');
+  const adminPanel = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  const panelData = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  assert.match(accountPanel, /sandboxPaymentsEnabled: boolean/);
+  assert.match(accountPanel, /startSandboxPayment/);
+  assert.match(accountPanel, /simulateSandboxPayment/);
+  assert.match(accountPanel, /هیچ وجهی دریافت یا منتقل نمی‌کند/);
+  assert.match(adminPanel, /sandbox_payments_enabled/);
+  assert.match(adminPanel, /پرداخت آزمایشی \(بدون وجه واقعی\)/);
+  assert.match(panelData, /eq\(paymentProviders\.providerType, 'sandbox'\)/);
+  assert.match(panelData, /sandboxPaymentsEnabled: sandboxSetting\[0\]\?\.value === true/);
 });
 
 test('contact email migration terminates the unique index statement before recording migration', () => {
