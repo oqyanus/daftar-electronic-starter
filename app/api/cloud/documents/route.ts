@@ -140,8 +140,10 @@ export async function GET(request: NextRequest) {
       if (more.rows[0]?.more === true) nextCursor = dateCursorFromRow(last);
     }
     const items = rows.map(({ id: _id, ...item }) => item);
+    // Persist the latest processed row even when this is the final page.
+    const checkpointCursor = last ? dateCursorFromRow(last) : rawCursor;
     return Response.json(
-      { items, nextCursor },
+      { items, nextCursor, checkpointCursor },
       { headers: noStore },
     );
   } catch {
