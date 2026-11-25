@@ -6,7 +6,7 @@ const {
   isSafeWebhookEndpoint,
   resolveAuthBaseUrl,
   resolveTrustedOrigins,
-} = require('../.test-build/cloud-config.js');
+} = require('../.test-build/server/cloud-config.js');
 
 const productionEnv = {
   NODE_ENV: 'production',
