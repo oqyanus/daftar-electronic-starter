@@ -15,6 +15,7 @@ import com.google.mlkit.vision.digitalink.recognition.RecognitionContext
 import com.google.mlkit.vision.digitalink.recognition.WritingArea
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Reference bridge for a trusted Android WebView containing the bundled DAAP app.
@@ -27,6 +28,7 @@ class DaapInkJavascriptBridge(
 ) {
     @Volatile private var closed = false
     private val modelManager = RemoteModelManager.getInstance()
+    private val downloadsInFlight = ConcurrentHashMap.newKeySet<String>()
 
     fun postMessage(rawMessage: String, sourceOrigin: Uri, isMainFrame: Boolean) {
         if (closed || !isMainFrame || !isSameOrigin(sourceOrigin, trustedOrigin)) return
@@ -36,11 +38,28 @@ class DaapInkJavascriptBridge(
         try {
             require(rawMessage.length <= MAX_MESSAGE_CHARS) { "درخواست تشخیص بیش از حد بزرگ است." }
             val request = JSONObject(rawMessage)
-            if (request.optString("type") != "recognize-ink") return
-            requestId = request.getString("requestId")
-            pageId = request.getString("pageId")
-            language = request.getString("language")
+            val messageType = request.optString("type")
+            requestId = request.optString("requestId")
+            language = request.optString("language", "fa")
             require(language == "fa" || language == "en-US") { "زبان تشخیص پشتیبانی نمی‌شود." }
+
+            when (messageType) {
+                "ink-model-status" -> {
+                    require(requestId.isNotBlank()) { "شناسه درخواست معتبر نیست." }
+                    checkModelStatus(language, requestId)
+                    return
+                }
+                "download-ink-model" -> {
+                    require(requestId.isNotBlank()) { "شناسه درخواست معتبر نیست." }
+                    requestModelDownload(language, requestId)
+                    return
+                }
+                "recognize-ink" -> Unit
+                else -> return
+            }
+
+            require(requestId.isNotBlank()) { "شناسه درخواست معتبر نیست." }
+            pageId = request.getString("pageId")
             val lines = request.optJSONArray("lines") ?: JSONArray()
             require(lines.length() in 1..MAX_LINES) { "تعداد خط‌های دست‌نویس خارج از محدوده مجاز است." }
             var totalStrokes = 0
@@ -77,25 +96,110 @@ class DaapInkJavascriptBridge(
             require(totalStrokes in 1..MAX_STROKES && totalPoints in 2..MAX_POINTS) {
                 "حجم دست‌نوشته از محدوده مجاز بیشتر است؛ آن را در چند بخش تشخیص دهید."
             }
-            val identifier = DigitalInkRecognitionModelIdentifier.fromLanguageTag(language)
-                ?: throw IllegalArgumentException("مدل زبان انتخاب‌شده پیدا نشد.")
-            val model = DigitalInkRecognitionModel.builder(identifier).build()
-            modelManager.isModelDownloaded(model).addOnSuccessListener { downloaded ->
-                if (downloaded) {
-                    recognize(request, model, requestId, pageId, language)
-                } else {
-                    modelManager.download(model, DownloadConditions.Builder().build())
-                        .addOnSuccessListener { recognize(request, model, requestId, pageId, language) }
-                        .addOnFailureListener { error ->
-                            sendResult(requestId, pageId, language, error = "دریافت یک‌باره مدل زبان انجام نشد: ${error.localizedMessage}")
-                        }
-                }
-            }.addOnFailureListener { error ->
-                sendResult(requestId, pageId, language, error = error.localizedMessage ?: "بررسی مدل زبان ناموفق بود.")
-            }
+            val model = createModel(language)
+            ensureModelAndRecognize(request, model, requestId, pageId, language)
         } catch (error: Exception) {
             sendResult(requestId, pageId, language, error = error.localizedMessage ?: "درخواست تشخیص نامعتبر است.")
         }
+    }
+
+    private fun createModel(language: String): DigitalInkRecognitionModel {
+        val identifier = DigitalInkRecognitionModelIdentifier.fromLanguageTag(language)
+            ?: throw IllegalArgumentException("مدل زبان انتخاب‌شده پیدا نشد.")
+        return DigitalInkRecognitionModel.builder(identifier).build()
+    }
+
+    private fun checkModelStatus(language: String, requestId: String) {
+        if (downloadsInFlight.contains(language)) {
+            sendModelStatus(requestId, language, "downloading")
+            return
+        }
+        val model = createModel(language)
+        modelManager.isModelDownloaded(model)
+            .addOnSuccessListener { downloaded ->
+                sendModelStatus(requestId, language, if (downloaded) "ready" else "not-downloaded")
+            }
+            .addOnFailureListener { error ->
+                sendModelStatus(
+                    requestId,
+                    language,
+                    "error",
+                    error.localizedMessage ?: "بررسی وضعیت مدل ناموفق بود."
+                )
+            }
+    }
+
+    private fun requestModelDownload(language: String, requestId: String) {
+        val model = createModel(language)
+        modelManager.isModelDownloaded(model)
+            .addOnSuccessListener { downloaded ->
+                if (downloaded) {
+                    sendModelStatus(requestId, language, "ready")
+                } else {
+                    downloadModel(language, requestId)
+                }
+            }
+            .addOnFailureListener { error ->
+                sendModelStatus(
+                    requestId,
+                    language,
+                    "error",
+                    error.localizedMessage ?: "بررسی مدل پیش از دریافت ناموفق بود."
+                )
+            }
+    }
+
+    private fun ensureModelAndRecognize(
+        request: JSONObject,
+        model: DigitalInkRecognitionModel,
+        requestId: String,
+        pageId: String,
+        language: String
+    ) {
+        modelManager.isModelDownloaded(model)
+            .addOnSuccessListener { downloaded ->
+                if (downloaded) {
+                    sendModelStatus(requestId, language, "ready")
+                    recognize(request, model, requestId, pageId, language)
+                } else {
+                    downloadModel(
+                        language,
+                        requestId,
+                        onReady = { recognize(request, model, requestId, pageId, language) },
+                        onFailure = { message ->
+                            sendResult(requestId, pageId, language, error = "دریافت مدل زبان انجام نشد: " + message)
+                        }
+                    )
+                }
+            }
+            .addOnFailureListener { error ->
+                val message = error.localizedMessage ?: "بررسی مدل زبان ناموفق بود."
+                sendModelStatus(requestId, language, "error", message)
+                sendResult(requestId, pageId, language, error = message)
+            }
+    }
+
+    private fun downloadModel(
+        language: String,
+        requestId: String,
+        onReady: (() -> Unit)? = null,
+        onFailure: ((String) -> Unit)? = null
+    ) {
+        val model = createModel(language)
+        downloadsInFlight.add(language)
+        sendModelStatus(requestId, language, "downloading")
+        modelManager.download(model, DownloadConditions.Builder().build())
+            .addOnSuccessListener {
+                downloadsInFlight.remove(language)
+                sendModelStatus(requestId, language, "ready")
+                onReady?.invoke()
+            }
+            .addOnFailureListener { error ->
+                downloadsInFlight.remove(language)
+                val message = error.localizedMessage ?: "دریافت مدل زبان ناموفق بود."
+                sendModelStatus(requestId, language, "error", message)
+                onFailure?.invoke(message)
+            }
     }
 
     private fun recognize(request: JSONObject, model: DigitalInkRecognitionModel, requestId: String, pageId: String, language: String) {
@@ -184,6 +288,29 @@ class DaapInkJavascriptBridge(
         return first.scheme.equals(second.scheme, ignoreCase = true)
             && first.host.equals(second.host, ignoreCase = true)
             && normalizedPort(first) == normalizedPort(second)
+    }
+
+    private fun sendModelStatus(
+        requestId: String,
+        language: String,
+        state: String,
+        error: String? = null
+    ) {
+        if (closed) return
+        val response = JSONObject()
+            .put("type", "daap:ink-model-status")
+            .put("requestId", requestId)
+            .put("language", if (language == "en-US") "en-US" else "fa")
+            .put("state", state)
+        if (error != null) response.put("error", error)
+        val encoded = JSONObject.quote(response.toString())
+        activity.runOnUiThread {
+            if (!closed && !webView.isAttachedToWindow) return@runOnUiThread
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('daap:ink-model-status',{detail:JSON.parse($encoded)}));",
+                null
+            )
+        }
     }
 
     private fun sendResult(
