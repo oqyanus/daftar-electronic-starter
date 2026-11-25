@@ -158,7 +158,7 @@ export async function POST(request: Request) {
     const subscriptionId = randomUUID();
     const now = new Date();
     let created = false;
-    let resolvedPaymentId = paymentId;
+    let resolvedPaymentId: string = paymentId;
     let resolvedSubscriptionId: string | null = subscriptionId;
     let paymentStatus = 'pending';
 
