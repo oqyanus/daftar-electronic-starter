@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getPanelActor } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
-import { auditLogs, paymentTransactions, subscriptionPlans, subscriptions, systemSettings } from '@/lib/server/schema';
+import { auditLogs, paymentTransactions, subscriptions } from '@/lib/server/schema';
 import { resolveTrustedOrigins } from '@/lib/server/cloud-config';
 import {
   createSandboxPaymentReference,
@@ -46,14 +46,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!decision) return NextResponse.json({ error: 'نتیجه شبیه‌سازی باید تأیید یا رد باشد.' }, { status: 400 });
 
     const db = getDb();
-    const [setting] = await db.select({ value: systemSettings.value })
-      .from(systemSettings)
-      .where(eq(systemSettings.key, 'sandbox_payments_enabled'))
-      .limit(1);
-    if (setting?.value !== true) {
-      return NextResponse.json({ error: 'حالت پرداخت آزمایشی غیرفعال شده است.' }, { status: 403 });
-    }
-
+    // The admin switch prevents new test checkouts. An existing pending
+    // sandbox transaction must remain resolvable if the switch is later disabled.
     const [payment] = await db.select({
       id: paymentTransactions.id,
       subscriptionId: paymentTransactions.subscriptionId,
@@ -74,12 +68,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const [subscription] = await db.select({
       id: subscriptions.id,
       status: subscriptions.status,
-      planId: subscriptions.planId,
-      durationDays: subscriptionPlans.durationDays,
-      durationMonths: subscriptionPlans.durationMonths,
-      trialDays: subscriptionPlans.trialDays,
     }).from(subscriptions)
-      .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
       .where(and(
         eq(subscriptions.id, payment.subscriptionId),
         eq(subscriptions.userId, actor.id),
@@ -90,18 +79,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
 
     const now = new Date();
-    let endsAt: Date | null = null;
-    if (decision === 'approved') {
-      if ((subscription.durationDays ?? 0) > 0) {
-        endsAt = new Date(now.getTime() + subscription.durationDays! * 24 * 60 * 60 * 1000);
-      } else if ((subscription.durationMonths ?? 0) > 0) {
-        endsAt = new Date(now);
-        endsAt.setMonth(endsAt.getMonth() + subscription.durationMonths!);
-      } else if ((subscription.trialDays ?? 0) > 0) {
-        endsAt = new Date(now.getTime() + subscription.trialDays! * 24 * 60 * 60 * 1000);
-      }
-    }
-
     const nextMetadata = {
       ...payment.metadata,
       mode: 'sandbox',
@@ -111,7 +88,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       simulatedAt: now.toISOString(),
     };
     const nextPaymentStatus = decision === 'approved' ? 'succeeded' : 'failed';
-    const nextSubscriptionStatus = decision === 'approved' ? 'active' : 'cancelled';
+    const nextSubscriptionStatus = decision === 'approved' ? 'sandbox_approved' : 'sandbox_declined';
 
     await db.transaction(async (tx) => {
       const updatedPayment = await tx.update(paymentTransactions)
@@ -132,8 +109,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const updatedSubscription = await tx.update(subscriptions)
         .set({
           status: nextSubscriptionStatus,
-          startsAt: decision === 'approved' ? now : null,
-          endsAt: decision === 'approved' ? endsAt : null,
+          startsAt: null,
+          endsAt: null,
           updatedAt: now,
         })
         .where(and(
@@ -162,8 +139,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     return NextResponse.json({
       message: decision === 'approved'
-        ? 'نتیجه آزمایشی «تأیید» ثبت شد؛ اشتراک در محیط آزمایشی فعال شد و هیچ وجهی جابه‌جا نشده است.'
-        : 'نتیجه آزمایشی «رد» ثبت شد؛ درخواست اشتراک لغو شد و هیچ وجهی جابه‌جا نشده است.',
+        ? 'نتیجه آزمایشی «تأیید» ثبت شد؛ این نتیجه اشتراک واقعی یا دسترسی پولی ایجاد نمی‌کند و هیچ وجهی جابه‌جا نشده است.'
+        : 'نتیجه آزمایشی «رد» ثبت شد؛ نتیجه فقط برای آزمون ثبت شد و هیچ اشتراک واقعی یا جابه‌جایی وجهی ایجاد نشده است.',
       paymentStatus: nextPaymentStatus,
       subscriptionStatus: nextSubscriptionStatus,
       testOnly: true,
