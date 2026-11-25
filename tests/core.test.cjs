@@ -1049,6 +1049,7 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
   assert.match(appGradle, /id\("com\.android\.application"\)/);
+  assert.match(appGradle, /java\.srcDir\("\.\.\/\.\.\/android"\)/);
   assert.match(appGradle, /minSdk = 24/);
   assert.match(appGradle, /compileSdk = 36/);
   assert.match(appGradle, /targetSdk = 36/);
