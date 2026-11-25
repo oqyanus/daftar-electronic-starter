@@ -21,7 +21,7 @@ export default async function AdminPage() {
     const current = await auth.api.getSession({ headers: await headers() });
     if (!current?.user) return <Notice title="ورود مدیر لازم است" body="برای دسترسی به مرکز مدیریت، ابتدا با حساب مجاز وارد شوید." />;
     if (await isPasswordChangeRequired(current.user.id)) {
-      return <ForcedPasswordChangePanel userName={current.user.name || ''} requiresCurrentPassword={await hasCredentialPassword(current.user.id)} />;
+      return <ForcedPasswordChangePanel userName={current.user.name || ''} loginIdentifier={current.user.email} requiresCurrentPassword={await hasCredentialPassword(current.user.id)} />;
     }
     if (!(await isCurrentUserAdmin())) return <Notice title="دسترسی مجاز نیست" body="این حساب مجوز مدیریت DAAP را ندارد." />;
     const data = await getAdminPanelData();
