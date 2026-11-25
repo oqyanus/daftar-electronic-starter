@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import CloudAccountPanel from '@/components/CloudAccountPanel';
 import AccountDashboard from '@/components/AccountDashboard';
 import { getAccountPanelData } from '@/lib/server/panels';
-import { isPasswordChangeRequired } from '@/lib/server/authorization';
+import { hasCredentialPassword, isPasswordChangeRequired } from '@/lib/server/authorization';
 import ForcedPasswordChangePanel from '@/components/ForcedPasswordChangePanel';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,7 @@ export default async function AccountPage() {
     const current = await auth.api.getSession({ headers: await headers() });
     if (!current?.user?.id) return <CloudAccountPanel />;
     if (await isPasswordChangeRequired(current.user.id)) {
-      return <ForcedPasswordChangePanel userName={current.user.name || ''} />;
+      return <ForcedPasswordChangePanel userName={current.user.name || ''} requiresCurrentPassword={await hasCredentialPassword(current.user.id)} />;
     }
     let data: Awaited<ReturnType<typeof getAccountPanelData>> | null = null;
     let dataError = '';
