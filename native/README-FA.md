@@ -10,7 +10,7 @@
 
 ## Android (ML Kit Digital Ink)
 
-پروژه میزبان بومی Android اکنون در مسیر `native/android-app` قرار دارد و کد پل تشخیص دست‌خط در `native/android/DaapInkJavascriptBridge.kt` نگهداری می‌شود.
+پروژه میزبان بومی Android اکنون در مسیر `native/android-app` قرار دارد و کد پل تشخیص دست‌خط در `native/android-app/app/src/main/java/ir/daap/app/DaapInkJavascriptBridge.kt` نگهداری می‌شود.
 
 ### فناوری و سازگاری
 
