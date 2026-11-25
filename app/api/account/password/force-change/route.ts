@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: Request) {
+  let credentialChanged = false;
   if (!isCloudAuthConfigured()) {
     return NextResponse.json({ error: 'سرویس حساب ابری هنوز پیکربندی نشده است.' }, { status: 503, headers: noStore });
   }
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
       },
       headers: requestHeaders,
     });
+    credentialChanged = true;
 
     const db = getDb();
     await db.transaction(async (tx) => {
@@ -92,8 +94,12 @@ export async function POST(request: Request) {
       message: 'رمز عبور تغییر کرد. نشست‌های دیگر نیز لغو شدند.',
     }, { status: 200, headers: noStore });
   } catch {
-    return NextResponse.json({
-      error: 'تغییر رمز انجام نشد. رمز فعلی را بررسی کنید و دوباره تلاش کنید.',
-    }, { status: 400, headers: noStore });
+    return credentialChanged
+      ? NextResponse.json({
+          error: 'رمز عبور تغییر کرده است، اما ثبت تکمیل تغییر اجباری انجام نشد. با رمز جدید دوباره وارد شوید و تلاش کنید.',
+        }, { status: 503, headers: noStore })
+      : NextResponse.json({
+          error: 'تغییر رمز انجام نشد. رمز فعلی را بررسی کنید و دوباره تلاش کنید.',
+        }, { status: 400, headers: noStore });
   }
 }
