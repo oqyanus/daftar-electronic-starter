@@ -47,8 +47,8 @@ export function parseExchangeRateInput(value: unknown): ExchangeRateInput | null
   if (!/^[A-Z]{3,8}$/.test(baseCurrencyCode)
     || !/^[A-Z]{3,8}$/.test(quoteCurrencyCode)
     || baseCurrencyCode === quoteCurrencyCode
-    || !/^(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,10})?$/.test(rate)
-    || /^0(?:\\.0+)?$/.test(rate)) return null;
+    || !/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,10})?$/.test(rate)
+    || /^0(?:\.0+)?$/.test(rate)) return null;
 
   return { baseCurrencyCode, quoteCurrencyCode, rate };
 }
