@@ -278,6 +278,14 @@ test('forced password rotation validation enforces current password, minimum len
     newPassword: 'x'.repeat(129),
   }).ok, false);
   assert.equal(validatePasswordRotationPayload(null).ok, false);
+  const firstOtpPassword = validatePasswordRotationPayload({
+    newPassword: 'phone-verified-personal-password',
+  }, false);
+  assert.equal(firstOtpPassword.ok, true);
+  if (firstOtpPassword.ok) {
+    assert.deepEqual(firstOtpPassword.value, { newPassword: 'phone-verified-personal-password' });
+  }
+  assert.equal(validatePasswordRotationPayload({ newPassword: 'short' }, false).ok, false);
 });
 
 test('forced password rotation is server-owned, gates cloud access, and revokes other sessions', () => {
@@ -293,11 +301,16 @@ test('forced password rotation is server-owned, gates cloud access, and revokes 
   const runner = fs.readFileSync(path.join(__dirname, '../scripts/migrate.mjs'), 'utf8');
 
   assert.match(schema, /mustChangePassword: boolean\('must_change_password'\)\.notNull\(\)\.default\(false\)/);
+  assert.match(schema, /contactEmail: text\\('contact_email'\\)/);
+  assert.match(schema, /contactEmailUnique: uniqueIndex\\('user_contact_email_uq'\\)/);
   assert.match(auth, /mustChangePassword:[\s\S]*?input: false/);
   assert.match(authorization, /isPasswordChangeRequired/);
   assert.match(authorization, /account\.mustChangePassword/);
   assert.match(guards, /account\.mustChangePassword/);
   assert.match(route, /auth\.api\.changePassword/);
+  assert.match(route, /auth\.api\.setPassword/);
+  assert.match(route, /authAccount\.providerId, 'credential'/);
+  assert.match(authorization, /hasCredentialPassword/);
   assert.match(route, /revokeOtherSessions: true/);
   assert.match(route, /mustChangePassword: false/);
   assert.match(route, /account\.password_rotated/);
@@ -354,6 +367,10 @@ test('bulk invitation execution is admin-only, bounded, OTP-based and forces a p
   assert.match(preview, /accountCreationFeatureEnabled && bulkInvitationConfigured/);
   assert.match(schema, /contactEmail: text\('contact_email'\)/);
   assert.match(contactMigration, /ADD COLUMN IF NOT EXISTS contact_email text/);
+  assert.match(contactMigration, /CREATE UNIQUE INDEX IF NOT EXISTS user_contact_email_uq/);
+  assert.match(execute, /emailVerified: true/);
+  assert.match(execute, /phone-.*phone\\.daap\\.invalid/);
+  assert.match(preview, /inArray\\(user\\.contactEmail, emails\\)/);
   assert.match(runner, /0003_user_contact_email\.sql/);
   assert.match(passwordPanel, /requiresCurrentPassword/);
   assert.match(passwordPanel, /loginIdentifier/);
