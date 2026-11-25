@@ -121,6 +121,7 @@ test('cloud documents API scopes reads and writes to the authenticated owner and
   assert.match(route, /ON CONFLICT \(user_id, client_document_id\) DO NOTHING/);
   assert.match(route, /REQUEST_ORIGIN_NOT_ALLOWED/);
   assert.match(route, /MAX_CLOUD_DOCUMENT_RESPONSE_BYTES/);
+  assert.match(route, /checkpointCursor/);
   assert.match(route, /SUM\(octet_length\("encryptedPayload"\)\)/);
   assert.match(route, /validateCloudDocumentInput\(body\)/);
   assert.doesNotMatch(route, /DELETE FROM cloud_documents/i);
