@@ -1,0 +1,125 @@
+export type CloudConfigEnvironment = Readonly<Record<string, string | undefined>>;
+
+export type CloudConfigStatus = {
+  databaseConfigured: boolean;
+  authSecretConfigured: boolean;
+  authBaseUrlConfigured: boolean;
+  trustedOriginsConfigured: boolean;
+  emailDeliveryConfigured: boolean;
+  smsDeliveryConfigured: boolean;
+  authReady: boolean;
+  messagingReady: boolean;
+};
+
+function isLocalDevelopment(env: CloudConfigEnvironment): boolean {
+  return env.NODE_ENV !== 'production';
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+function parseSafeHttpUrl(
+  value: string,
+  env: CloudConfigEnvironment,
+  options: { originOnly: boolean },
+): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.hash) return null;
+    const secure = url.protocol === 'https:';
+    const localDevelopmentHttp = isLocalDevelopment(env)
+      && url.protocol === 'http:'
+      && isLoopbackHostname(url.hostname);
+    if (!secure && !localDevelopmentHttp) return null;
+    if (options.originOnly && (url.pathname !== '/' || url.search)) return null;
+    if (!options.originOnly && url.search) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveAuthBaseUrl(env: CloudConfigEnvironment = process.env): string {
+  const configured = env.BETTER_AUTH_URL?.trim();
+  const value = configured || (isLocalDevelopment(env) ? 'http://localhost:3000' : '');
+  if (!value) throw new Error('DAAP_AUTH_BASE_URL_MISSING');
+  const url = parseSafeHttpUrl(value, env, { originOnly: true });
+  if (!url) throw new Error('DAAP_AUTH_BASE_URL_INVALID_OR_INSECURE');
+  return url.origin;
+}
+
+export function resolveTrustedOrigins(env: CloudConfigEnvironment = process.env): string[] {
+  const base = resolveAuthBaseUrl(env);
+  const extras = (env.BETTER_AUTH_TRUSTED_ORIGINS || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const normalized = extras.map((value) => {
+    const url = parseSafeHttpUrl(value, env, { originOnly: true });
+    if (!url) throw new Error('DAAP_TRUSTED_ORIGIN_INVALID_OR_INSECURE');
+    return url.origin;
+  });
+  return Array.from(new Set([base, ...normalized]));
+}
+
+/**
+ * Webhook bearer tokens are sent only to HTTPS endpoints.
+ * In non-production environments, loopback HTTP endpoints are allowed for local testing.
+ */
+export function isSafeWebhookEndpoint(
+  value: string | undefined,
+  env: CloudConfigEnvironment = process.env,
+): boolean {
+  if (!value?.trim()) return false;
+  return parseSafeHttpUrl(value.trim(), env, { originOnly: false }) !== null;
+}
+
+export function getCloudConfigStatus(
+  env: CloudConfigEnvironment = process.env,
+): CloudConfigStatus {
+  const databaseConfigured = Boolean(env.DATABASE_URL?.trim());
+  const secret = env.BETTER_AUTH_SECRET || env.AUTH_SECRET || '';
+  const authSecretConfigured = secret.length >= 32;
+
+  let authBaseUrlConfigured = false;
+  try {
+    resolveAuthBaseUrl(env);
+    authBaseUrlConfigured = true;
+  } catch {
+    authBaseUrlConfigured = false;
+  }
+
+  let trustedOriginsConfigured = false;
+  try {
+    resolveTrustedOrigins(env);
+    trustedOriginsConfigured = true;
+  } catch {
+    trustedOriginsConfigured = false;
+  }
+
+  const emailDeliveryConfigured = Boolean(
+    env.DAAP_EMAIL_WEBHOOK_TOKEN?.trim()
+    && isSafeWebhookEndpoint(env.DAAP_EMAIL_WEBHOOK_URL, env),
+  );
+  const smsDeliveryConfigured = Boolean(
+    env.DAAP_SMS_WEBHOOK_TOKEN?.trim()
+    && isSafeWebhookEndpoint(env.DAAP_SMS_WEBHOOK_URL, env),
+  );
+
+  const authReady = databaseConfigured
+    && authSecretConfigured
+    && authBaseUrlConfigured
+    && trustedOriginsConfigured;
+
+  return {
+    databaseConfigured,
+    authSecretConfigured,
+    authBaseUrlConfigured,
+    trustedOriginsConfigured,
+    emailDeliveryConfigured,
+    smsDeliveryConfigured,
+    authReady,
+    messagingReady: emailDeliveryConfigured && smsDeliveryConfigured,
+  };
+}

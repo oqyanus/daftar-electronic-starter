@@ -3,6 +3,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { admin, phoneNumber } from 'better-auth/plugins';
 import { getDb, isDatabaseConfigured } from './db';
 import { authSchema } from './schema';
+import { getCloudConfigStatus, isSafeWebhookEndpoint, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
 
 function requiredSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
@@ -11,17 +12,11 @@ function requiredSecret(): string {
 }
 
 function appBaseUrl(): string {
-  const configured = process.env.BETTER_AUTH_URL?.trim();
-  if (configured) return configured.replace(/\/$/, '');
-  if (process.env.NODE_ENV !== 'production') return 'http://localhost:3000';
-  throw new Error('DAAP_AUTH_BASE_URL_MISSING');
+  return resolveAuthBaseUrl();
 }
 
 function origins(): string[] {
-  const base = appBaseUrl();
-  const extra = (process.env.BETTER_AUTH_TRUSTED_ORIGINS || '')
-    .split(',').map((value) => value.trim()).filter(Boolean);
-  return Array.from(new Set([base, ...extra]));
+  return resolveTrustedOrigins();
 }
 
 async function deliverWebhook(
@@ -33,20 +28,20 @@ async function deliverWebhook(
   const url = urlValue?.trim();
   const token = tokenValue?.trim();
   if (!url || !token) throw new Error('DAAP_' + label + '_PROVIDER_NOT_CONFIGURED');
+  if (!isSafeWebhookEndpoint(url)) throw new Error('DAAP_' + label + '_WEBHOOK_URL_INVALID_OR_INSECURE');
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(10_000),
     cache: 'no-store',
+    redirect: 'error',
   });
   if (!response.ok) throw new Error('DAAP_' + label + '_PROVIDER_FAILED_' + response.status);
 }
 
 export function isCloudAuthConfigured(): boolean {
-  const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
-  const hasBaseUrl = Boolean(process.env.BETTER_AUTH_URL?.trim()) || process.env.NODE_ENV !== 'production';
-  return isDatabaseConfigured() && Boolean(secret && secret.length >= 32) && hasBaseUrl;
+  return getCloudConfigStatus().authReady;
 }
 
 // Keep the exact inferred Better Auth configuration type. Using ReturnType<typeof betterAuth>
