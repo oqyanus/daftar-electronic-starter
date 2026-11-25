@@ -742,6 +742,8 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(start, /sandbox_payments_enabled/);
   assert.match(start, /createSandboxPaymentIdempotencyKey/);
   assert.match(start, /noFundsMoved: true/);
+  assert.match(start, /payment\.sandbox_created/);
+  assert.match(start, /tx\.insert\(auditLogs\)/);
   assert.match(start, /pg_advisory|for\('update'\)/);
   assert.doesNotMatch(start, /fetch\(/);
   assert.match(simulate, /eq\(paymentTransactions\.userId, actor\.id\)/);
