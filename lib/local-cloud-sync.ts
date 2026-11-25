@@ -414,18 +414,21 @@ export async function resolveLocalCloudSyncConflict(
       || currentConflict.detectedAt !== conflict.detectedAt
       || currentConflict.remoteEncryptedPayload !== conflict.remoteEncryptedPayload) {
       tx.abort();
+      await tx.done.catch(() => undefined);
       throw new Error('تعارض هنگام اجرا تغییر کرده است؛ فهرست را تازه‌سازی و دوباره بررسی کن.');
     }
 
     if (conflict.localRevision !== null) {
       if (!currentOutbox || currentOutbox.revision !== conflict.localRevision) {
         tx.abort();
+        await tx.done.catch(() => undefined);
         throw new Error('نسخه محلی پس از ثبت تعارض تغییر کرده است؛ برای جلوگیری از حذف ویرایش جدید، دوباره همگام‌سازی کن.');
       }
     } else {
       if (conflict.localUpdatedAt === undefined
         || (currentLocal?.updatedAt ?? null) !== (conflict.localUpdatedAt ?? null)) {
         tx.abort();
+        await tx.done.catch(() => undefined);
         throw new Error('نسخه محلی پس از ثبت تعارض تغییر کرده یا اطلاعات قدیمی تعارض کافی نیست؛ دوباره همگام‌سازی کن.');
       }
     }
@@ -455,6 +458,7 @@ export async function resolveLocalCloudSyncConflict(
       } else if (currentLocal) {
         if (currentLocal.store !== context.store || currentLocal.recordId !== context.id) {
           tx.abort();
+          await tx.done.catch(() => undefined);
           throw new Error('رکورد محلی با شناسه تعارض مطابقت ندارد.');
         }
         queued = {
@@ -479,6 +483,7 @@ export async function resolveLocalCloudSyncConflict(
       }
       if (!queued) {
         tx.abort();
+        await tx.done.catch(() => undefined);
         throw new Error('نسخه محلی قابل نگهداری پیدا نشد؛ نسخه سرور را بررسی کن.');
       }
       outboxStore.put(queued);
