@@ -3,6 +3,7 @@ import type { CalendarType } from './dates';
 import { formatCalendarDate } from './dates';
 import { splitInlineContent } from './inline-content';
 import { sanitizeRichHtml } from './rich-html';
+import { getNotebookPaperSize } from './paper-sizes';
 
 type ZipFolder = {
   file(path: string, data: string | Uint8Array, options?: { binary?: boolean; base64?: boolean }): ZipFolder;
@@ -12,13 +13,12 @@ type ZipConstructor = new () => ZipFolder;
 type ZipBrowserApi = ZipConstructor & { loadAsync?: (data: ArrayBuffer) => Promise<unknown> };
 
 type ImageAsset = { relId: string; fileName: string; bytes: Uint8Array; extension: string; mime: string };
-type ExportContext = { zip: ZipFolder; images: ImageAsset[]; nextImageId: number; usedExtensions: Set<string> };
+type ExportContext = { zip: ZipFolder; images: ImageAsset[]; nextImageId: number; usedExtensions: Set<string>; contentWidthEmu: number };
 type RunStyle = { fontFamily?: string; fontSize?: number; color?: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; verticalAlign?: 'superscript' | 'subscript'; rtl?: boolean };
 type ParagraphStyle = { align?: string; direction?: string; marginTop?: string; marginBottom?: string; textIndent?: string };
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const EMU_PER_INCH = 914400;
-const A4_CONTENT_WIDTH_EMU = 6.3 * EMU_PER_INCH;
+const EMU_PER_MM = 36000;
 const XML_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const esc = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 
@@ -176,7 +176,7 @@ async function addImageRun(dataUrl: string, alt: string, widthPercent: number | 
   const size = await getImageSize(normalizedDataUrl as string);
   const ratio = size.height > 0 ? size.width / size.height : 4 / 3;
   const percent = Math.min(100, Math.max(15, widthPercent || 70));
-  const cx = Math.round(A4_CONTENT_WIDTH_EMU * percent / 100);
+  const cx = Math.round(context.contentWidthEmu * percent / 100);
   const cy = Math.round(cx / Math.max(0.05, ratio));
   const id = imageNumber;
   const title = esc(alt || fileName);
@@ -366,7 +366,8 @@ function pageInfoParagraph(text: string, bold = false, color = '6E7783') {
 export async function createNotebookDocx(notebook: Notebook, pages: NotebookPage[], calendar: CalendarType = 'persian') {
   const Zip = await ensureZip();
   const zip = new Zip();
-  const context: ExportContext = { zip, images: [], nextImageId: 1, usedExtensions: new Set() };
+  const paperSize = getNotebookPaperSize(notebook.paperSize);
+  const context: ExportContext = { zip, images: [], nextImageId: 1, usedExtensions: new Set(), contentWidthEmu: Math.round((paperSize.widthMm - 30) * EMU_PER_MM) };
   const pageXml: string[] = [];
 
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
@@ -376,17 +377,17 @@ export async function createNotebookDocx(notebook: Notebook, pages: NotebookPage
     const meta = [page.subject ? `موضوع: ${page.subject}` : '', page.teacher ? `استاد/نویسنده: ${page.teacher}` : '', formatCalendarDate(page.pageDate || page.createdAt, calendar)].filter(Boolean).join('    |    ');
     if (meta) pageXml.push(pageInfoParagraph(meta, false, '6E7783'));
 
+    if (page.inkStrokes?.length) {
+      const svg = handwritingSvg(page.inkStrokes);
+      const png = svg ? await svgDataUrlToPng(svg) : null;
+      if (png) pageXml.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${await addImageRun(png, 'دست‌نوشته صفحه', 88, context)}</w:p>`);
+    }
+
     const html = page.richHtml !== undefined ? page.richHtml : textToHtml(page);
     const body = normalizeHtml(html);
     for (const child of Array.from(body.childNodes)) {
       if (child instanceof Element) pageXml.push(await renderBlock(child, context));
       else if (child.textContent?.trim()) pageXml.push(`<w:p>${textRun(child.textContent || '', { fontFamily: 'Tahoma', fontSize: 11, rtl: true })}</w:p>`);
-    }
-
-    if (page.inkStrokes?.length) {
-      const svg = handwritingSvg(page.inkStrokes);
-      const png = svg ? await svgDataUrlToPng(svg) : null;
-      if (png) pageXml.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${await addImageRun(png, 'دست‌نوشته صفحه', 88, context)}</w:p>`);
     }
     if (page.transcriptionText?.trim()) pageXml.push(pageInfoParagraph(`متن دست‌نویس بازبینی‌شده: ${page.transcriptionText}`, false, '40566E'));
     if (page.comment?.trim()) pageXml.push(pageInfoParagraph(`یادداشت: ${page.comment}`, false, '6E7783'));
@@ -405,7 +406,7 @@ export async function createNotebookDocx(notebook: Notebook, pages: NotebookPage
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
   ].join('');
 
-  const documentXml = `${XML_HEADER}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${pageXml.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="425" w:footer="425" w:gutter="0"/><w:cols w:num="1"/><w:docGrid w:linePitch="360"/></w:sectPr></w:body></w:document>`;
+  const documentXml = `${XML_HEADER}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${pageXml.join('')}<w:sectPr><w:pgSz w:w="${paperSize.docxWidth}" w:h="${paperSize.docxHeight}"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="425" w:footer="425" w:gutter="0"/><w:cols w:num="1"/><w:docGrid w:linePitch="360"/></w:sectPr></w:body></w:document>`;
   const stylesXml = `${XML_HEADER}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Tahoma" w:hAnsi="Tahoma" w:eastAsia="Tahoma" w:cs="Tahoma"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="fa-IR" w:bidi="fa-IR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style></w:styles>`;
   const coreXml = `${XML_HEADER}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(notebook.title)}</dc:title><dc:creator>داپ | دفتر الکترونیک پَلمه</dc:creator><cp:lastModifiedBy>داپ</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString()}</dcterms:created></cp:coreProperties>`;
 
