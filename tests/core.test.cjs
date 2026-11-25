@@ -1009,3 +1009,68 @@ test('PWA install guide explains first online cache fill and device-local storag
   assert.match(guide, /همگام‌سازی ابری ایجاد نمی‌کند/);
   assert.match(worker, /OFFLINE_FALLBACK = '\/offline\.html'/);
 });
+
+
+test('Android host restricts the native OCR bridge to the configured trusted HTTPS main frame', () => {
+  const activity = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/java/ir/daap/app/MainActivity.kt'), 'utf8');
+  const bridge = fs.readFileSync(path.join(__dirname, '../native/android/DaapInkJavascriptBridge.kt'), 'utf8');
+  const manifest = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/AndroidManifest.xml'), 'utf8');
+  const appGradle = fs.readFileSync(path.join(__dirname, '../native/android-app/app/build.gradle.kts'), 'utf8');
+  const settingsGradle = fs.readFileSync(path.join(__dirname, '../native/android-app/settings.gradle.kts'), 'utf8');
+
+  assert.match(activity, /validateStartUrl\(BuildConfig\.DAAP_START_URL\)/);
+  assert.match(activity, /scheme\.equals\("https"/);
+  assert.match(activity, /host\.endsWith\("\.invalid"\)/);
+  assert.match(activity, /uri\.userInfo != null/);
+  assert.match(activity, /WebViewFeature\.WEB_MESSAGE_LISTENER/);
+  assert.match(activity, /WebViewCompat\.addWebMessageListener/);
+  assert.match(activity, /setOf\(trustedOriginRule\)/);
+  assert.match(activity, /sourceOrigin, isMainFrame/);
+  assert.match(activity, /allowFileAccess = false/);
+  assert.match(activity, /allowContentAccess = false/);
+  assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
+  assert.match(activity, /setAcceptThirdPartyCookies\(webView, false\)/);
+  assert.doesNotMatch(activity, /addJavascriptInterface/);
+
+  assert.match(bridge, /sourceOrigin: Uri, isMainFrame: Boolean/);
+  assert.match(bridge, /!isMainFrame \|\| !isSameOrigin\(sourceOrigin, trustedOrigin\)/);
+  assert.match(bridge, /MAX_MESSAGE_CHARS = 2_000_000/);
+  assert.match(bridge, /MAX_LINES = 80/);
+  assert.match(bridge, /MAX_STROKES = 1_200/);
+  assert.match(bridge, /MAX_POINTS = 25_000/);
+  assert.match(bridge, /MAX_POINT_TIME_MS = 3_600_000L/);
+  assert.match(bridge, /language == "fa" \|\| language == "en-US"/);
+  assert.match(bridge, /areaWidth in 1\.0\.\.1000\.0/);
+  assert.match(bridge, /x in 0\.0\.\.1000\.0/);
+  assert.match(bridge, /fun close\(\)/);
+  assert.doesNotMatch(bridge, /@JavascriptInterface/);
+
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.match(manifest, /android:usesCleartextTraffic="false"/);
+  assert.match(manifest, /android\.permission\.INTERNET/);
+  assert.match(appGradle, /id\("com\.android\.application"\)/);
+  assert.match(appGradle, /minSdk = 24/);
+  assert.match(appGradle, /compileSdk = 36/);
+  assert.match(appGradle, /targetSdk = 36/);
+  assert.match(appGradle, /com\.google\.mlkit:digital-ink-recognition:19\.0\.0/);
+  assert.match(appGradle, /androidx\.webkit:webkit:1\.18\.0/);
+  assert.match(settingsGradle, /include\(":app"\)/);
+});
+
+test('Android build workflow only accepts HTTPS site URLs and publishes a debug APK artifact', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/android-build.yml'), 'utf8');
+  const docs = fs.readFileSync(path.join(__dirname, '../native/README-FA.md'), 'utf8');
+  const ignore = fs.readFileSync(path.join(__dirname, '../.gitignore'), 'utf8');
+  assert.match(workflow, /daap_start_url:/);
+  assert.match(workflow, /parsed\.scheme != "https"/);
+  assert.match(workflow, /parsed\.username or parsed\.password/);
+  assert.match(workflow, /gradle --no-daemon --stacktrace :app:assembleDebug/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /app-debug\.apk/);
+  assert.match(docs, /Samsung A07/);
+  assert.match(docs, /APK فقط برای بررسی کامپایل/);
+  assert.match(docs, /daapStartUrl/);
+  assert.match(ignore, /\.gradle\//);
+  assert.match(ignore, /local\.properties/);
+  assert.match(ignore, /\*\.apk/);
+});
