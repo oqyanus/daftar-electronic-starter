@@ -1,0 +1,14 @@
+.git
+.gitignore
+node_modules
+.next
+out
+coverage
+.test-build
+*.log
+.env
+.env.*
+.env.local
+deploy/env.production
+native/android-app/.gradle
+native/android-app/**/build
