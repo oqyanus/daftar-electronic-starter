@@ -237,7 +237,12 @@ export default function NotebookApp() {
   useEffect(() => {
     const available = typeof window !== 'undefined' && !!window.DAAPNativeInk?.postMessage;
     setNativeInkAvailable(available);
-    if (available) refreshInkModelStatus(inkLanguage);
+    if (available) {
+      setInkModelStates((current) => ({ ...current, [inkLanguage]: 'checking' }));
+      if (!requestInkModelStatus(makeId(), inkLanguage)) {
+        setInkModelStates((current) => ({ ...current, [inkLanguage]: 'error' }));
+      }
+    }
   }, [inkLanguage]);
 
   const refresh = useCallback(async () => {
@@ -1141,14 +1146,6 @@ export default function NotebookApp() {
   function changeInkLanguage(language: InkRecognitionLanguage) {
     setInkLanguage(language);
     saveUserPreferences({ calendar: calendarType, inkLanguage: language, savedAt: now() });
-  }
-
-  function refreshInkModelStatus(language: InkRecognitionLanguage = inkLanguage) {
-    if (typeof window === 'undefined' || !window.DAAPNativeInk?.postMessage) return;
-    setInkModelStates((current) => ({ ...current, [language]: 'checking' }));
-    if (!requestInkModelStatus(makeId(), language)) {
-      setInkModelStates((current) => ({ ...current, [language]: 'error' }));
-    }
   }
 
   function downloadSelectedInkModel() {
