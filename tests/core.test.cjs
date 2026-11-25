@@ -894,6 +894,7 @@ test('print and PDF HTML export preserves page size, Persian text, inline images
   assert.match(html, /متن فارسی &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /ادامه متن/);
   assert.match(html, /data:image\/png;base64,iVBORw0KGgo=/);
+  assert.match(html, /<figure class="inline-image" style="width:100%">/);
   assert.match(html, /width:100%/);
   assert.match(html, /تصویر &lt;نمونه&gt;\.png/);
   assert.doesNotMatch(html, /example\.invalid/);
@@ -925,6 +926,9 @@ test('export helpers reject remote images and bound malformed widths, font sizes
   assert.equal(stroke.color, '#172b45');
   assert.equal(stroke.width, 32);
   assert.deepEqual(stroke.points.map((point) => [point.x, point.y]), [[0, 0], [1000, 1414]]);
+  const malformed = normalizeExportInkStroke(null);
+  assert.equal(malformed.color, '#172b45');
+  assert.deepEqual(malformed.points, []);
 });
 
 test('empty rich editor content is exported as intentionally empty, not replaced by stale plain text', () => {
@@ -940,4 +944,22 @@ test('empty rich editor content is exported as intentionally empty, not replaced
   };
   const html = createNotebookHtml(notebook, [page]);
   assert.doesNotMatch(html, /stale plain-text copy/);
+
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  const docxExporter = fs.readFileSync(path.join(__dirname, '../lib/docx-export.ts'), 'utf8');
+  const printStart = app.indexOf('async function printCurrentNotebook()');
+  const printEnd = app.indexOf('function pointFromEvent', printStart);
+  const printFunction = app.slice(printStart, printEnd);
+  const wordStart = app.indexOf('async function exportCurrentDocx()');
+  const wordEnd = app.indexOf('async function printCurrentNotebook()', wordStart);
+  const wordFunction = app.slice(wordStart, wordEnd);
+  assert.ok(printStart >= 0 && printEnd > printStart);
+  assert.ok(printFunction.indexOf('window.open') < printFunction.indexOf('await flushPage'));
+  assert.match(printFunction, /await listPages\(activeNotebook\.id\)/);
+  assert.match(printFunction, /await Promise\.all\(imageReady\)/);
+  assert.match(printFunction, /document\.fonts\?\.ready/);
+  assert.match(wordFunction, /await flushPage/);
+  assert.match(wordFunction, /await listPages\(activeNotebook\.id\)/);
+  assert.match(docxExporter, /normalizeExportInkStroke/);
+  assert.match(docxExporter, /w:type="page"/);
 });
