@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { getPanelActor } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
 import {
+  auditLogs,
   currencies,
   paymentProviders,
   paymentTransactions,
@@ -230,6 +231,20 @@ export async function POST(request: Request) {
         }).onConflictDoNothing({ target: paymentTransactions.idempotencyKey })
           .returning({ id: paymentTransactions.id });
         if (!inserted.length) throw new Error('SANDBOX_IDEMPOTENCY_CONFLICT');
+        await tx.insert(auditLogs).values({
+          id: randomUUID(),
+          actorUserId: actor.id,
+          action: 'payment.sandbox_created',
+          entityType: 'payment',
+          entityId: paymentId,
+          metadata: {
+            sandbox: true,
+            noFundsMoved: true,
+            providerCode: provider.code,
+            currencyCode: input.currencyCode,
+          },
+          createdAt: now,
+        });
         created = true;
       });
     } catch (error) {
