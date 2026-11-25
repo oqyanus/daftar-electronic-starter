@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 export const MAX_CLOUD_DOCUMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_CLOUD_DOCUMENT_RESPONSE_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_CLOUD_DOCUMENT_PAGE_SIZE = 50;
 export const MAX_CLOUD_DOCUMENT_PAGE_SIZE = 100;
 
