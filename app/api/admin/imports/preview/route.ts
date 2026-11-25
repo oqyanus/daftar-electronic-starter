@@ -6,6 +6,7 @@ import { getDb } from '@/lib/server/db';
 import { bulkImportJobs, systemSettings, user } from '@/lib/server/schema';
 import { getCloudConfigStatus } from '@/lib/server/cloud-config';
 import { validateBulkImportRows } from '@/lib/server/bulk-import-validation';
+import { isBulkInvitationConfigured } from '@/lib/server/bulk-import-invitations';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -81,6 +82,8 @@ export async function POST(request: Request) {
     const invalidRows = rows.filter((row) => row.status === 'invalid').length;
     const smsDeliveryConfigured = getCloudConfigStatus().smsDeliveryConfigured;
     const accountCreationFeatureEnabled = importSetting[0]?.value === true;
+    const bulkInvitationConfigured = isBulkInvitationConfigured();
+    const canCreateAccounts = accountCreationFeatureEnabled && bulkInvitationConfigured;
     const fileName = safeFileName(input.fileName);
     const report = {
       validRows: readyRows,
@@ -88,7 +91,8 @@ export async function POST(request: Request) {
       invalidRows,
       smsDeliveryConfigured,
       accountCreationFeatureEnabled,
-      accountCreationImplemented: false,
+      accountCreationImplemented: true,
+      bulkInvitationConfigured,
     };
 
     const jobId = randomUUID();
@@ -115,13 +119,16 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({
-      message: 'پیش‌نمایش و اعتبارسنجی انجام شد؛ هنوز هیچ حسابی ساخته یا پیامکی ارسال نشده است.',
+      message: canCreateAccounts
+        ? 'پیش‌نمایش انجام شد. در صورت تأیید شما، حساب‌های آماده ایجاد و پیام دعوت OTP ارسال می‌شود.'
+        : 'پیش‌نمایش انجام شد؛ اجرای دعوت تا فعال‌سازی تنظیمات لازم غیرفعال است.',
       jobId,
       summary: { totalRows: rows.length, validRows: readyRows, duplicateRows, invalidRows },
       rows,
       smsDeliveryConfigured,
       accountCreationFeatureEnabled,
-      canCreateAccounts: false,
+      bulkInvitationConfigured,
+      canCreateAccounts,
     });
   } catch {
     return NextResponse.json({ error: 'پیش‌نمایش ورود گروهی انجام نشد؛ اتصال پایگاه داده یا دسترسی مدیر را بررسی کنید.' }, { status: 503 });
