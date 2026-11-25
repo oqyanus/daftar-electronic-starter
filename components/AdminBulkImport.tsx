@@ -12,6 +12,7 @@ type ImportHistory = {
   createdCount: number;
   skippedCount: number;
   failedCount: number;
+  report: Record<string, unknown>;
   createdAt: string;
 };
 
@@ -54,6 +55,11 @@ function formatDate(value: string): string {
 }
 
 const numberFa = (value: number) => value.toLocaleString('fa-IR');
+const reportNumber = (report: Record<string, unknown>, key: string): number => {
+  const value = report[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+};
+
 
 export default function AdminBulkImport({
   imports,
@@ -221,18 +227,20 @@ export default function AdminBulkImport({
       )}
 
       <section className="daap-panel-card">
-        <h2>سوابق پیش‌نمایش ورود گروهی</h2>
+        <h2>گزارش ورود گروهی و دعوت کاربران</h2>
         {imports.length ? (
           <div className="daap-panel-table-wrap">
             <table className="daap-panel-table">
-              <thead><tr><th>فایل</th><th>وضعیت</th><th>کل</th><th>ایجاد حساب</th><th>رد شده</th><th>خطا</th><th>تاریخ</th></tr></thead>
+              <thead><tr><th>فایل</th><th>وضعیت</th><th>کل</th><th>ایجاد حساب</th><th>دعوت ارسال‌شده</th><th>ارسال ناموفق</th><th>رد شده</th><th>خطای داده</th><th>تاریخ</th></tr></thead>
               <tbody>
                 {imports.map((item) => (
                   <tr key={item.id}>
                     <td>{item.fileName}</td>
-                    <td>{item.status === 'previewed' ? 'پیش‌نمایش' : item.status}</td>
+                    <td>{item.status === 'previewed' ? 'پیش‌نمایش' : item.status === 'completed' ? 'تکمیل' : item.status === 'completed_with_errors' ? 'تکمیل با خطا' : item.status}</td>
                     <td>{numberFa(item.totalRows)}</td>
                     <td>{numberFa(item.createdCount)}</td>
+                    <td>{numberFa(reportNumber(item.report, 'invitedCount'))}</td>
+                    <td>{numberFa(reportNumber(item.report, 'invitationDeliveryFailures'))}</td>
                     <td>{numberFa(item.skippedCount)}</td>
                     <td>{numberFa(item.failedCount)}</td>
                     <td>{formatDate(item.createdAt)}</td>
@@ -241,7 +249,7 @@ export default function AdminBulkImport({
               </tbody>
             </table>
           </div>
-        ) : <p className="daap-panel-muted">هنوز پیش‌نمایشی ثبت نشده است.</p>}
+        ) : <p className="daap-panel-muted">هنوز گزارشی از ورود گروهی ثبت نشده است.</p>}
       </section>
     </div>
   );
