@@ -3,6 +3,9 @@ package ir.daap.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -21,6 +24,11 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var inkBridge: DaapInkJavascriptBridge? = null
     private var startUri: Uri? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+
+    companion object {
+        private const val FILE_CHOOSER_REQUEST_CODE = 5207
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,6 +97,52 @@ class MainActivity : Activity() {
             }
         )
 
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = null
+                val activeUrl = view.url
+                val activeUri = activeUrl?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                val trustedUri = startUri
+                if (activeUri == null || trustedUri == null || !isSameOrigin(activeUri, trustedUri)) {
+                    filePathCallback.onReceiveValue(null)
+                    return true
+                }
+                if (
+                    fileChooserParams.isCaptureEnabled
+                    || (fileChooserParams.mode != WebChromeClient.FileChooserParams.MODE_OPEN
+                        && fileChooserParams.mode != WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+                ) {
+                    // Upload-only host: no camera capture, folder selection, or save requests.
+                    filePathCallback.onReceiveValue(null)
+                    return true
+                }
+
+                fileChooserCallback = filePathCallback
+                return try {
+                    val pickerIntent = fileChooserParams.createIntent().apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivityForResult(pickerIntent, FILE_CHOOSER_REQUEST_CODE)
+                    true
+                } catch (_: Exception) {
+                    fileChooserCallback?.onReceiveValue(null)
+                    fileChooserCallback = null
+                    true
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                // DAAP does not request camera or microphone access in this host.
+                request.deny()
+            }
+        }
+
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView,
@@ -111,6 +165,29 @@ class MainActivity : Activity() {
         webView.loadUrl(configuredUri.toString())
     }
 
+    @Deprecated("Use Activity Result APIs when upgrading the Android host lifecycle")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FILE_CHOOSER_REQUEST_CODE) return
+
+        val callback = fileChooserCallback ?: return
+        fileChooserCallback = null
+
+        // The Android system picker returns user-selected content:// URIs.
+        // Do not pass file:// or network URIs into the trusted WebView.
+        val selectedUris = if (resultCode == RESULT_OK) {
+            runCatching {
+                WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                    ?.filter(::isReadableExternalContentUri)
+                    ?.toTypedArray()
+                    ?.takeIf { it.isNotEmpty() }
+            }.getOrNull()
+        } else {
+            null
+        }
+        callback.onReceiveValue(selectedUris)
+    }
+
     override fun onBackPressed() {
         if (::webView.isInitialized && webView.canGoBack()) {
             webView.goBack()
@@ -120,6 +197,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         inkBridge?.close()
         if (::webView.isInitialized) {
             webView.stopLoading()
@@ -128,6 +207,20 @@ class MainActivity : Activity() {
             webView.destroy()
         }
         super.onDestroy()
+    }
+
+    private fun isReadableExternalContentUri(uri: Uri): Boolean {
+        if (!uri.scheme.equals("content", ignoreCase = true)) return false
+        val authority = uri.authority ?: return false
+
+        // Never let a third-party picker point the WebView at this app's own
+        // private ContentProvider authorities.
+        if (authority == packageName || authority.startsWith("$packageName.")) return false
+
+        // Verify that the returned provider actually grants readable content.
+        return runCatching {
+            contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
     }
 
     private fun validateStartUrl(raw: String): Uri? {
