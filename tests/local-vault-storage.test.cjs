@@ -84,7 +84,7 @@ test('IndexedDB v3 upgrade preserves every legacy store and adds isolated encryp
     legacyDb = undefined;
 
     currentDb = await getLocalDB();
-    assert.equal(currentDb.version, 4);
+    assert.equal(currentDb.version, 5);
     for (const store of ['notebooks', 'pages', 'trash', 'formulas', 'vaultMeta', 'vaultRecords']) {
       assert.equal(currentDb.objectStoreNames.contains(store), true, `missing object store: ${store}`);
     }
