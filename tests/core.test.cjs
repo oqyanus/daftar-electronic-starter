@@ -301,8 +301,8 @@ test('forced password rotation is server-owned, gates cloud access, and revokes 
   const runner = fs.readFileSync(path.join(__dirname, '../scripts/migrate.mjs'), 'utf8');
 
   assert.match(schema, /mustChangePassword: boolean\('must_change_password'\)\.notNull\(\)\.default\(false\)/);
-  assert.match(schema, /contactEmail: text\\('contact_email'\\)/);
-  assert.match(schema, /contactEmailUnique: uniqueIndex\\('user_contact_email_uq'\\)/);
+  assert.ok(schema.includes("contactEmail: text('contact_email')"));
+  assert.ok(schema.includes("contactEmailUnique: uniqueIndex('user_contact_email_uq')"));
   assert.match(auth, /mustChangePassword:[\s\S]*?input: false/);
   assert.match(authorization, /isPasswordChangeRequired/);
   assert.match(authorization, /account\.mustChangePassword/);
@@ -369,8 +369,8 @@ test('bulk invitation execution is admin-only, bounded, OTP-based and forces a p
   assert.match(contactMigration, /ADD COLUMN IF NOT EXISTS contact_email text/);
   assert.match(contactMigration, /CREATE UNIQUE INDEX IF NOT EXISTS user_contact_email_uq/);
   assert.match(execute, /emailVerified: true/);
-  assert.match(execute, /phone-.*phone\\.daap\\.invalid/);
-  assert.match(preview, /inArray\\(user\\.contactEmail, emails\\)/);
+  assert.ok(execute.includes('@phone.daap.invalid'));
+  assert.ok(preview.includes('inArray(user.contactEmail, emails)'));
   assert.match(runner, /0003_user_contact_email\.sql/);
   assert.match(passwordPanel, /requiresCurrentPassword/);
   assert.match(passwordPanel, /loginIdentifier/);
