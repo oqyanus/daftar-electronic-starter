@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:core": "tsc --module commonjs --target ES2022 --moduleResolution node --lib DOM,DOM.Iterable,ES2022 --skipLibCheck --outDir .test-build lib/calculator.ts lib/dates.ts lib/inline-content.ts lib/page-styles.ts lib/preferences.ts lib/ink-recognition.ts lib/local-crypto.ts lib/local-db.ts lib/local-vault-storage.ts lib/local-vault-session.ts lib/local-vault-archive.ts lib/local-vault-migration.ts lib/server/cloud-config.ts lib/types.ts && node --test tests/core.test.cjs tests/local-vault-storage.test.cjs tests/local-vault-session.test.cjs tests/local-vault-archive.test.cjs tests/local-vault-migration.test.cjs tests/local-vault-primary-storage.test.cjs tests/cloud-config.test.cjs",
+    "test:core": "tsc --module commonjs --target ES2022 --moduleResolution node --lib DOM,DOM.Iterable,ES2022 --skipLibCheck --outDir .test-build lib/calculator.ts lib/dates.ts lib/inline-content.ts lib/page-styles.ts lib/preferences.ts lib/ink-recognition.ts lib/local-crypto.ts lib/local-db.ts lib/local-vault-storage.ts lib/local-vault-session.ts lib/local-vault-archive.ts lib/local-vault-migration.ts lib/server/cloud-config.ts lib/server/cloud-documents.ts lib/types.ts && node --test tests/core.test.cjs tests/local-vault-storage.test.cjs tests/local-vault-session.test.cjs tests/local-vault-archive.test.cjs tests/local-vault-migration.test.cjs tests/local-vault-primary-storage.test.cjs tests/cloud-config.test.cjs tests/cloud-documents.test.cjs",
     "test": "npm run test:core",
     "db:migrate": "node scripts/migrate.mjs",
     "admin:promote": "node scripts/promote-admin.mjs"
