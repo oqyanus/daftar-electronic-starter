@@ -9,7 +9,7 @@ const { isSafeEmbeddedImageDataUrl, normalizeExportFontSize, normalizeExportImag
 const { composeInlineContent, imageToken, plainTextFromInlineContent, splitInlineContent } = require('../.test-build/inline-content.js');
 const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/page-styles.js');
 const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
-const { createInkRecognitionRequest, validateNativeInkResult } = require('../.test-build/ink-recognition.js');
+const { createInkRecognitionRequest, validateNativeInkResult, validateNativeInkModelStatus, requestInkModelStatus, downloadInkModel } = require('../.test-build/ink-recognition.js');
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
@@ -558,6 +558,23 @@ test('digital ink recognition result validation rejects malformed or unrelated m
   assert.equal(validateNativeInkResult({ type: 'other', requestId: 'r', pageId: 'p', language: 'fa' }), false);
 });
 
+test('native handwriting model status accepts only supported languages and states', () => {
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-1', language: 'fa', state: 'ready',
+  }), true);
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-2', language: 'en-US', state: 'downloading',
+  }), true);
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-3', language: 'xx', state: 'ready',
+  }), false);
+  assert.equal(validateNativeInkModelStatus({
+    type: 'daap:ink-model-status', requestId: 'status-4', language: 'fa', state: 'complete',
+  }), false);
+  assert.equal(requestInkModelStatus('status-5', 'fa'), false);
+  assert.equal(downloadInkModel('download-1', 'en-US'), false);
+});
+
 test('ink timestamps remain optional to keep older locally saved pages readable', () => {
   const legacyPoint = { x: 12, y: 34, pressure: 0.5 };
   assert.equal(legacyPoint.t, undefined);
@@ -572,6 +589,9 @@ test('handwriting UI exposes language choice and keeps original ink separate fro
   assert.match(app, /option value=\"fa\"/);
   assert.match(app, /option value=\"en-US\"/);
   assert.match(app, /DAAPNativeInk/);
+  assert.match(app, /ink-model-controls/);
+  assert.match(app, /downloadInkModel/);
+  assert.match(app, /validateNativeInkModelStatus/);
   assert.match(app, /transcriptionText: recognizedText/);
   assert.match(app, /inkStrokes: \[\.\.\.\(activePage\?\.inkStrokes \?\? \[\]\), stroke\]/);
   assert.match(app, /دست‌نوشته اصلی حفظ شد/);
