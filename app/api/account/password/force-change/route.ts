@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       // Existing credential accounts must prove their temporary/current password.
       await auth.api.changePassword({
         body: {
-          currentPassword: validated.value.currentPassword,
+          currentPassword: validated.value.currentPassword!,
           newPassword: validated.value.newPassword,
           revokeOtherSessions: true,
         },
