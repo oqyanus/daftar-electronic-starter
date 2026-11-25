@@ -22,7 +22,7 @@ type Data = {
 const date = (v:string) => new Date(v).toLocaleString('fa-IR');
 const amount = (v:string,c:string) => `${Number(v).toLocaleString('fa-IR')} ${c}`;
 
-export default function AdminDashboard({data,currentUserId,smsDeliveryConfigured}:{data:Data;currentUserId:string;smsDeliveryConfigured:boolean}) {
+export default function AdminDashboard({data,currentUserId,smsDeliveryConfigured=false}:{data:Data;currentUserId:string;smsDeliveryConfigured?:boolean}) {
  const [tab,setTab]=useState('overview'); const [busy,setBusy]=useState(''); const [message,setMessage]=useState('');
  async function api(path:string,body:unknown,method='PATCH') {
   setBusy(path); setMessage('');
