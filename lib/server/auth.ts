@@ -35,6 +35,7 @@ async function deliverWebhook(
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(10_000),
     cache: 'no-store',
+    redirect: 'error',
   });
   if (!response.ok) throw new Error('DAAP_' + label + '_PROVIDER_FAILED_' + response.status);
 }
