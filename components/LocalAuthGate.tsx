@@ -7,6 +7,7 @@ import { lockLocalVaultSession } from '@/lib/local-vault-session';
 
 const AUTH_KEY = 'daftar-electronic-local-user-v1';
 const SESSION_KEY = 'daftar-electronic-local-session-v1';
+const AUTH_LOGOUT_SIGNAL_KEY = 'daftar-electronic-local-logout-signal-v1';
 const ITERATIONS = 310_000;
 
 type AuthRecord = { username: string; normalizedUsername: string; salt: string; verifier: string; createdAt: string };
@@ -59,14 +60,37 @@ export default function LocalAuthGate({ children }: { children: ReactNode }) {
     setRecord(saved);
     const session = window.sessionStorage.getItem(SESSION_KEY);
     setScreen(saved && session === saved.normalizedUsername ? 'authenticated' : saved ? 'login' : 'register');
-    const logout = () => {
+
+    const endSession = (notifyOtherTabs: boolean) => {
       lockLocalVaultSession();
       window.sessionStorage.removeItem(SESSION_KEY);
       setPassword('');
-      setScreen('login');
+      setConfirmPassword('');
+      setError('');
+      const current = readRecord();
+      setRecord(current);
+      setScreen(current ? 'login' : 'register');
+      if (notifyOtherTabs) {
+        try {
+          // This nonce is only a storage-event signal; it is not an authentication token.
+          window.localStorage.setItem(AUTH_LOGOUT_SIGNAL_KEY, `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+        } catch {
+          // Local logout must work even when localStorage is unavailable.
+        }
+      }
     };
+
+    const logout = () => endSession(true);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === AUTH_LOGOUT_SIGNAL_KEY && event.newValue) endSession(false);
+    };
+
     window.addEventListener('daftar:logout', logout);
-    return () => window.removeEventListener('daftar:logout', logout);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('daftar:logout', logout);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
