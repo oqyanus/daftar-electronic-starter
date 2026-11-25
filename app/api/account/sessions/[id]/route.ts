@@ -56,16 +56,20 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     });
     if (revoked.status !== true) return errorResponse('لغو نشست تأیید نشد.', 503);
 
-    await getDb().insert(auditLogs).values({
+    const auditRecorded = await getDb().insert(auditLogs).values({
       id: randomUUID(),
       actorUserId: current.user.id,
       action: 'session.revoked',
       entityType: 'session',
       entityId: id,
       metadata: { scope: 'own-account', currentSessionPreserved: true },
-    });
+    }).then(() => true).catch(() => false);
 
-    return NextResponse.json({ message: 'نشست دستگاه انتخاب‌شده لغو شد.' }, { status: 200, headers: noStore });
+    return NextResponse.json({
+      message: auditRecorded
+        ? 'نشست دستگاه انتخاب‌شده لغو شد.'
+        : 'نشست لغو شد، اما ثبت گزارش امنیتی کامل نشد.',
+    }, { status: 200, headers: noStore });
   } catch {
     return errorResponse('لغو نشست انجام نشد. وضعیت حساب را بررسی و دوباره تلاش کنید.', 503);
   }
