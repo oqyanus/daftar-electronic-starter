@@ -11,6 +11,13 @@ val escapedStartUrl = configuredStartUrl
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
+val daapOriginalLogoRes = layout.buildDirectory.dir("generated/daapOriginalLogoRes")
+val copyDaapOriginalLogo = tasks.register<Copy>("copyDaapOriginalLogo") {
+    from(rootProject.file("../../public/daap-logo.png"))
+    into(daapOriginalLogoRes.map { it.dir("mipmap-xxxhdpi") })
+    rename { "daap_original_logo.png" }
+}
+
 android {
     namespace = "ir.daap.app"
     compileSdk = 36
@@ -24,6 +31,8 @@ android {
 
         buildConfigField("String", "DAAP_START_URL", "\"$escapedStartUrl\"")
     }
+
+    sourceSets.getByName("main").res.srcDir(daapOriginalLogoRes)
 
     buildFeatures {
         buildConfig = true
@@ -42,6 +51,10 @@ android {
             )
         }
     }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyDaapOriginalLogo)
 }
 
 dependencies {
