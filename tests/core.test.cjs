@@ -1234,3 +1234,24 @@ test('new Better Auth sessions create safe security audit entries for the admin 
   assert.match(adminPanel, /توکن ورود و شناسه‌های محرمانه نشست نمایش داده نمی‌شوند/);
   assert.match(adminPanel, /setAuditFilter\('sessions'\)/);
 });
+
+test('VPS deployment bundle keeps PostgreSQL private and configures HTTPS reverse proxy', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '../Dockerfile'), 'utf8');
+  const compose = fs.readFileSync(path.join(__dirname, '../deploy/compose.yml'), 'utf8');
+  const caddy = fs.readFileSync(path.join(__dirname, '../deploy/Caddyfile'), 'utf8');
+  const example = fs.readFileSync(path.join(__dirname, '../deploy/env.production.example'), 'utf8');
+  const ignore = fs.readFileSync(path.join(__dirname, '../.gitignore'), 'utf8');
+
+  assert.match(dockerfile, /USER node/);
+  assert.match(dockerfile, /npm run db:migrate && exec npm run start/);
+  assert.match(compose, /image: postgres:16-alpine/);
+  assert.match(compose, /DATABASE_SSL: "disable"/);
+  assert.match(compose, /BETTER_AUTH_SECRET:/);
+  assert.match(compose, /condition: service_healthy/);
+  assert.match(compose, /443:443/);
+  assert.doesNotMatch(compose, /5432:5432/);
+  assert.match(caddy, /reverse_proxy app:3000/);
+  assert.match(example, /POSTGRES_PASSWORD=/);
+  assert.match(example, /BETTER_AUTH_SECRET=/);
+  assert.match(ignore, /deploy\/env\.production/);
+});
