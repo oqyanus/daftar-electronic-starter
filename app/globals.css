@@ -2052,3 +2052,19 @@ body::before {
 .cloud-sync-modal button:disabled{opacity:.48;cursor:not-allowed}
 .cloud-sync-modal .modal-actions{justify-content:flex-start}
 @media(max-width:640px){.cloud-sync-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cloud-sync-conflict{grid-template-columns:1fr}.cloud-sync-conflict-actions{display:grid;grid-template-columns:1fr 1fr}.cloud-sync-actions>*{flex:1 1 100%}}
+
+
+/* DAAP bulk Excel preview */
+.daap-panel-import{display:grid;gap:16px}
+.daap-panel-import-readiness{display:grid;gap:7px;padding:12px 14px;border:1px solid #d9b76744;border-radius:12px;background:#0b2444;color:#e8d39a;font-size:12px}
+.daap-panel-import-readiness span{display:flex;align-items:center;gap:8px}
+.daap-panel-import-readiness svg{flex:0 0 auto;color:#e7c36f}
+.daap-panel-import-readiness small{color:#aec3db;font-size:11px;line-height:1.8}
+.daap-panel-import-file{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:10px 16px;border:1px solid #d9b76788;border-radius:12px;background:linear-gradient(145deg,#173d67,#0a2343);color:#f2d58d;font-weight:700;cursor:pointer}
+.daap-panel-import-file input{display:none}
+.daap-panel-import-file:has(input:disabled){opacity:.55;cursor:wait}
+.daap-panel-import .daap-panel-table{min-width:760px}
+.daap-panel-import .daap-panel-table td{vertical-align:top;line-height:1.8}
+.daap-panel-import .daap-panel-table td:last-child{min-width:210px;white-space:normal;color:#e6c9a0}
+.daap-panel-import .daap-panel-message{margin-top:10px}
+@media(max-width:640px){.daap-panel-import-file{display:flex;width:100%}.daap-panel-import .daap-panel-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
