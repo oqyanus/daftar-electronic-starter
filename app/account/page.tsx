@@ -16,14 +16,15 @@ export default async function AccountPage() {
     const auth = getAuth();
     const current = await auth.api.getSession({ headers: await headers() });
     if (!current?.user?.id) return <CloudAccountPanel />;
+    const hasPassword = await hasCredentialPassword(current.user.id);
     if (await isPasswordChangeRequired(current.user.id)) {
-      return <ForcedPasswordChangePanel userName={current.user.name || ''} loginIdentifier={current.user.email} requiresCurrentPassword={await hasCredentialPassword(current.user.id)} />;
+      return <ForcedPasswordChangePanel userName={current.user.name || ''} loginIdentifier={current.user.email} requiresCurrentPassword={hasPassword} />;
     }
     let data: Awaited<ReturnType<typeof getAccountPanelData>> | null = null;
     let dataError = '';
     try { data = await getAccountPanelData(current.user.id); }
     catch { dataError = 'اتصال به پایگاه داده ابری برقرار نیست. دفترهای محلی شما مستقل و محفوظ هستند.'; }
-    return <AccountDashboard user={{ id: current.user.id, name: current.user.name, email: current.user.email }} data={data} dataError={dataError} />;
+    return <AccountDashboard user={{ id: current.user.id, name: current.user.name, email: current.user.email }} data={data} dataError={dataError} hasPassword={hasPassword} />;
   } catch {
     return <main className="daap-panel-screen" dir="rtl"><section className="daap-panel-card"><h1>حساب ابری در دسترس نیست</h1><p>برای ورود، اتصال سرویس ابری و پایگاه داده باید پیکربندی شود.</p><Link href="/">بازگشت به دفترها</Link></section></main>;
   }

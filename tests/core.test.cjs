@@ -1146,3 +1146,28 @@ test('Android build workflow only accepts HTTPS site URLs and publishes a debug 
   assert.match(ignore, /local\.properties/);
   assert.match(ignore, /\*\.apk/);
 });
+
+test('account dashboard supports secure password change or first password creation', () => {
+  const accountPage = fs.readFileSync(path.join(__dirname, '../app/account/page.tsx'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(__dirname, '../components/AccountDashboard.tsx'), 'utf8');
+  const setPasswordRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/password/set/route.ts'), 'utf8');
+  assert.match(accountPage, /hasCredentialPassword/);
+  assert.match(accountPage, /hasPassword=\{hasPassword\}/);
+  assert.match(dashboard, /hasPassword = true/);
+  assert.match(dashboard, /hasPassword\?: boolean/);
+  assert.match(dashboard, /authClient\.changePassword/);
+  assert.match(dashboard, /revokeOtherSessions: true/);
+  assert.match(dashboard, /current-password/);
+  assert.match(dashboard, /new-password/);
+  assert.match(dashboard, /تکرار رمز جدید/);
+  assert.match(dashboard, /\/api\/account\/password\/set/);
+  assert.match(setPasswordRoute, /resolveTrustedOrigins/);
+  assert.match(setPasswordRoute, /getAuth\(\)/);
+  assert.match(setPasswordRoute, /auth\.api\.setPassword/);
+  assert.match(setPasswordRoute, /auth\.api\.revokeOtherSessions/);
+  assert.match(setPasswordRoute, /eq\(authAccount\.providerId, 'credential'\)/);
+  assert.match(setPasswordRoute, /mustChangePassword/);
+  assert.match(setPasswordRoute, /validatePasswordRotationPayload/);
+  assert.match(setPasswordRoute, /auditLogs/);
+  assert.match(setPasswordRoute, /Cache-Control/);
+});
