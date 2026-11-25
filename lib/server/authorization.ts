@@ -9,18 +9,27 @@ export async function getCurrentCloudSession() {
   return auth.api.getSession({ headers: await headers() });
 }
 
+export async function isPasswordChangeRequired(userId: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ mustChangePassword: user.mustChangePassword })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  return rows[0]?.mustChangePassword === true;
+}
+
 export async function isCurrentUserAdmin(): Promise<boolean> {
   const current = await getCurrentCloudSession();
   if (!current?.user?.id) return false;
 
   const rows = await getDb()
-    .select({ role: user.role, banned: user.banned })
+    .select({ role: user.role, banned: user.banned, mustChangePassword: user.mustChangePassword })
     .from(user)
     .where(eq(user.id, current.user.id))
     .limit(1);
 
   const account = rows[0];
-  if (!account || account.banned) return false;
+  if (!account || account.banned || account.mustChangePassword) return false;
 
   const roles = String(account.role || 'user')
     .split(',')
