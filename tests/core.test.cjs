@@ -11,6 +11,7 @@ const { createInkRecognitionRequest, validateNativeInkResult } = require('../.te
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
+const { validatePasswordRotationPayload } = require('../.test-build/server/password-rotation.js');
 const { normalizeImportPhone, validateBulkImportRows } = require('../.test-build/server/bulk-import-validation.js');
 const { validateXlsxZipArchive } = require('../.test-build/xlsx-import.js');
 const { zipSync, strToU8 } = require('fflate');
@@ -240,6 +241,70 @@ test('bulk import preview is admin-only and records aggregate counts without cre
   assert.match(panel, /\.xlsx/);
   assert.match(panel, /هیچ حسابی ایجاد نمی‌کند/);
   assert.match(adminPage, /getCloudConfigStatus\(\)\.smsDeliveryConfigured/);
+});
+
+
+test('forced password rotation validation enforces current password, minimum length and safe input', () => {
+  assert.deepEqual(validatePasswordRotationPayload({
+    currentPassword: 'temporary-password-2026',
+    newPassword: 'a-strong-new-password-2026',
+  }), {
+    ok: true,
+    value: {
+      currentPassword: 'temporary-password-2026',
+      newPassword: 'a-strong-new-password-2026',
+    },
+  });
+  assert.equal(validatePasswordRotationPayload({
+    currentPassword: 'temporary-password-2026',
+    newPassword: 'temporary-password-2026',
+  }).ok, false);
+  assert.equal(validatePasswordRotationPayload({
+    currentPassword: 'temporary-password-2026',
+    newPassword: 'short',
+  }).ok, false);
+  assert.equal(validatePasswordRotationPayload({
+    currentPassword: '',
+    newPassword: 'a-strong-new-password-2026',
+  }).ok, false);
+  assert.equal(validatePasswordRotationPayload({
+    currentPassword: 'temporary-password-2026',
+    newPassword: 'new-password-with-control-\u0001-char',
+  }).ok, false);
+  assert.equal(validatePasswordRotationPayload({
+    currentPassword: 'temporary-password-2026',
+    newPassword: 'x'.repeat(129),
+  }).ok, false);
+  assert.equal(validatePasswordRotationPayload(null).ok, false);
+});
+
+test('forced password rotation is server-owned, gates cloud access, and revokes other sessions', () => {
+  const schema = fs.readFileSync(path.join(__dirname, '../lib/server/schema.ts'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, '../lib/server/auth.ts'), 'utf8');
+  const authorization = fs.readFileSync(path.join(__dirname, '../lib/server/authorization.ts'), 'utf8');
+  const guards = fs.readFileSync(path.join(__dirname, '../lib/server/panel-guards.ts'), 'utf8');
+  const route = fs.readFileSync(path.join(__dirname, '../app/api/account/password/force-change/route.ts'), 'utf8');
+  const cloud = fs.readFileSync(path.join(__dirname, '../app/api/cloud/documents/route.ts'), 'utf8');
+  const accountPage = fs.readFileSync(path.join(__dirname, '../app/account/page.tsx'), 'utf8');
+  const adminPage = fs.readFileSync(path.join(__dirname, '../app/admin/page.tsx'), 'utf8');
+  const migration = fs.readFileSync(path.join(__dirname, '../migrations/0002_force_password_change.sql'), 'utf8');
+  const runner = fs.readFileSync(path.join(__dirname, '../scripts/migrate.mjs'), 'utf8');
+
+  assert.match(schema, /mustChangePassword: boolean\('must_change_password'\)\.notNull\(\)\.default\(false\)/);
+  assert.match(auth, /mustChangePassword:[\s\S]*?input: false/);
+  assert.match(authorization, /isPasswordChangeRequired/);
+  assert.match(authorization, /account\.mustChangePassword/);
+  assert.match(guards, /account\.mustChangePassword/);
+  assert.match(route, /auth\.api\.changePassword/);
+  assert.match(route, /revokeOtherSessions: true/);
+  assert.match(route, /mustChangePassword: false/);
+  assert.match(route, /account\.password_rotated/);
+  assert.doesNotMatch(route, /console\.(log|error).*Password|password.*console\.(log|error)/i);
+  assert.match(cloud, /PASSWORD_CHANGE_REQUIRED/);
+  assert.match(accountPage, /ForcedPasswordChangePanel/);
+  assert.match(adminPage, /ForcedPasswordChangePanel/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false/);
+  assert.match(runner, /0002_force_password_change\.sql/);
 });
 
 test('calculator respects precedence and Persian digits', () => {
