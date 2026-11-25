@@ -598,6 +598,36 @@ test('handwriting UI exposes language choice and keeps original ink separate fro
 });
 
 
+test('browser, PWA and Android branding reuse the official original DAAP logo', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '../app/layout.tsx'), 'utf8');
+  const manifest = fs.readFileSync(path.join(__dirname, '../public/manifest.webmanifest'), 'utf8');
+  const worker = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  const gradle = fs.readFileSync(path.join(__dirname, '../native/android-app/app/build.gradle.kts'), 'utf8');
+  const launcher = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'), 'utf8');
+  assert.match(layout, /url: '\/daap-logo\.png'/);
+  assert.match(layout, /apple: \[\{ url: '\/daap-logo\.png'/);
+  assert.match(manifest, /"src": "\/daap-logo\.png"/);
+  assert.match(worker, /precacheOptionalAsset\(cache, '\/daap-logo\.png'\)/);
+  assert.match(worker, /daftar-shell-v27/);
+  assert.doesNotMatch(worker, /icon-192\.png|icon-512\.png|apple-touch-icon\.png|\/icon\.svg/);
+  assert.match(gradle, /public\/daap-logo\.png/);
+  assert.match(launcher, /@mipmap\/daap_original_logo/);
+  for (const legacyIcon of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon.svg']) {
+    assert.equal(fs.existsSync(path.join(__dirname, '../public', legacyIcon)), false);
+  }
+});
+
+test('Android bridge supports model status, explicit download and retryable failure events', () => {
+  const bridge = fs.readFileSync(path.join(__dirname, '../native/android-app/app/src/main/java/ir/daap/app/DaapInkJavascriptBridge.kt'), 'utf8');
+  assert.match(bridge, /"ink-model-status"/);
+  assert.match(bridge, /"download-ink-model"/);
+  assert.match(bridge, /downloadsInFlight/);
+  assert.match(bridge, /"daap:ink-model-status"/);
+  assert.match(bridge, /DownloadConditions\.Builder\(\)/);
+  assert.match(bridge, /"error"/);
+});
+
+
 test('digital ink request separates distinct handwriting lines into single-line recognition areas', () => {
   const request = createInkRecognitionRequest({
     requestId: 'req-lines', pageId: 'page-lines', language: 'en-US',
