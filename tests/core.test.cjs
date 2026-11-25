@@ -117,6 +117,8 @@ test('currency and exchange-rate endpoints require admin access and preserve rat
   assert.match(dashboard, /createCurrency/);
   assert.match(dashboard, /createExchangeRate/);
   assert.match(dashboard, /data\.currencies\.filter\(currency=>currency\.enabled\)/);
+  assert.match(panels, /innerJoin\(currencies, eq\(planPrices\.currencyCode, currencies\.code\)\)/);
+  assert.match(panels, /eq\(currencies\.enabled, true\)/);
 });
 
 test('calculator respects precedence and Persian digits', () => {
