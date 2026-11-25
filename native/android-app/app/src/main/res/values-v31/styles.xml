@@ -3,6 +3,5 @@
         <item name="android:windowSplashScreenBackground">@color/daap_splash_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/daap_original_logo</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/launcher_background</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme</item>
     </style>
 </resources>
