@@ -1190,3 +1190,13 @@ test('account session management lists safe session metadata and revokes only ow
   assert.match(dashboard, /خروج از همه دستگاه‌های دیگر/);
   assert.match(dashboard, /نشست فعلی/);
 });
+
+
+test('session revocation still reports success when the audit log write is unavailable', () => {
+  const revokeRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/[id]/route.ts'), 'utf8');
+  const revokeOthersRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/revoke-others/route.ts'), 'utf8');
+  assert.match(revokeRoute, /auditRecorded/);
+  assert.match(revokeOthersRoute, /auditRecorded/);
+  assert.match(revokeRoute, /نشست لغو شد، اما ثبت گزارش امنیتی کامل نشد/);
+  assert.match(revokeOthersRoute, /نشست‌های دیگر لغو شدند، اما ثبت گزارش امنیتی کامل نشد/);
+});
