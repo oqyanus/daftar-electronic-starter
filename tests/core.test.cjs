@@ -11,6 +11,7 @@ const { createInkRecognitionRequest, validateNativeInkResult } = require('../.te
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
+const { parseSandboxPaymentStartInput, parseSandboxPaymentDecision, createSandboxPaymentIdempotencyKey, isPositiveDecimalAmount, isSandboxPaymentMetadata, createSandboxPaymentReference } = require('../.test-build/server/sandbox-payments.js');
 const { isBulkInvitationConfigured } = require('../.test-build/server/bulk-import-invitations.js');
 const { validatePasswordRotationPayload } = require('../.test-build/server/password-rotation.js');
 const { normalizeImportPhone, validateBulkImportRows } = require('../.test-build/server/bulk-import-validation.js');
@@ -142,6 +143,13 @@ test('payment provider validation normalizes metadata and restricts currencies a
   }), {
     code: 'usdt-wallet', title: 'کیف پول تتر', market: 'crypto',
     providerType: 'blockchain', supportedCurrencies: ['USDT'], network: 'TRC20',
+  });
+  assert.deepEqual(parsePaymentProviderInput({
+    code: 'daap-sandbox', title: 'درگاه آزمایشی داپ', market: 'domestic',
+    providerType: 'sandbox', supportedCurrencies: ['IRR'], network: '',
+  }), {
+    code: 'daap-sandbox', title: 'درگاه آزمایشی داپ', market: 'domestic',
+    providerType: 'sandbox', supportedCurrencies: ['IRR'], network: null,
   });
   for (const value of [
     { code: 'x', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR'] },
@@ -711,4 +719,84 @@ test('interactive local account and admin panels are development-only and isolat
   assert.match(adminLayout, /InteractiveLocalPanel panel="admin"/);
   assert.doesNotMatch(panel, /daftar-electronic-local/);
   assert.doesNotMatch(panel, /indexedDB\.deleteDatabase/);
+});
+
+
+test('sandbox payment validation strictly scopes test checkout inputs and amount precision', () => {
+  const valid = {
+    planId: 'a6ef12c8-a4ce-4c7b-9b61-73cd69392c1a',
+    providerId: 'b6ef12c8-a4ce-4c7b-9b61-73cd69392c1a',
+    requestId: 'c6ef12c8-a4ce-4c7b-9b61-73cd69392c1a',
+    currencyCode: ' irr ',
+  };
+  assert.deepEqual(parseSandboxPaymentStartInput(valid), { ...valid, currencyCode: 'IRR' });
+  assert.equal(parseSandboxPaymentStartInput({ ...valid, providerId: 'not-a-uuid' }), null);
+  assert.equal(parseSandboxPaymentStartInput({ ...valid, currencyCode: 'IR R' }), null);
+  assert.equal(parseSandboxPaymentStartInput(null), null);
+  assert.equal(parseSandboxPaymentDecision({ result: 'approved' }), 'approved');
+  assert.equal(parseSandboxPaymentDecision({ result: 'declined' }), 'declined');
+  assert.equal(parseSandboxPaymentDecision({ result: 'succeeded' }), null);
+  assert.equal(isPositiveDecimalAmount('1000000'), true);
+  assert.equal(isPositiveDecimalAmount('12.500000'), true);
+  assert.equal(isPositiveDecimalAmount('0.000001'), true);
+  assert.equal(isPositiveDecimalAmount('0.000000'), false);
+  assert.equal(isPositiveDecimalAmount('1.1234567'), false);
+  assert.equal(isPositiveDecimalAmount('1e6'), false);
+
+  const key1 = createSandboxPaymentIdempotencyKey('user-a', valid.requestId);
+  assert.equal(key1, createSandboxPaymentIdempotencyKey('user-a', valid.requestId));
+  assert.notEqual(key1, createSandboxPaymentIdempotencyKey('user-b', valid.requestId));
+  assert.doesNotMatch(key1, /user-a|user-b/);
+  assert.equal(isSandboxPaymentMetadata({ mode: 'sandbox', noFundsMoved: true }), true);
+  assert.equal(isSandboxPaymentMetadata({ mode: 'sandbox', noFundsMoved: false }), false);
+  assert.match(createSandboxPaymentReference(valid.requestId, 'approved'), /^SIMULATED-APPROVED-/);
+  assert.match(createSandboxPaymentReference(valid.requestId, 'declined'), /^SIMULATED-DECLINED-/);
+});
+
+test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and never invoke a gateway', () => {
+  const start = fs.readFileSync(path.join(__dirname, '../app/api/account/payments/sandbox/route.ts'), 'utf8');
+  const simulate = fs.readFileSync(path.join(__dirname, '../app/api/account/payments/sandbox/[id]/simulate/route.ts'), 'utf8');
+  const adminPayment = fs.readFileSync(path.join(__dirname, '../app/api/admin/payments/[id]/route.ts'), 'utf8');
+  const providerValidation = fs.readFileSync(path.join(__dirname, '../lib/server/payment-provider-validation.ts'), 'utf8');
+  assert.match(start, /getPanelActor\(\)/);
+  assert.match(start, /resolveTrustedOrigins\(\)/);
+  assert.match(start, /eq\(paymentProviders\.providerType, 'sandbox'\)/);
+  assert.match(start, /sandbox_payments_enabled/);
+  assert.match(start, /createSandboxPaymentIdempotencyKey/);
+  assert.match(start, /noFundsMoved: true/);
+  assert.match(start, /payment\.sandbox_created/);
+  assert.match(start, /tx\.insert\(auditLogs\)/);
+  assert.match(start, /pg_advisory|for\('update'\)/);
+  assert.doesNotMatch(start, /fetch\(/);
+  assert.match(simulate, /eq\(paymentTransactions\.userId, actor\.id\)/);
+  assert.match(simulate, /eq\(paymentTransactions\.status, 'pending'\)/);
+  assert.match(simulate, /isSandboxPaymentMetadata/);
+  assert.match(simulate, /noFundsMoved: true/);
+  assert.doesNotMatch(simulate, /fetch\(/);
+  assert.match(adminPayment, /isSandboxPaymentMetadata/);
+  assert.match(adminPayment, /provider\.startsWith\('sandbox:'\)/);
+  assert.match(adminPayment, /eq\(paymentTransactions\.status, 'pending'\)/);
+  assert.match(providerValidation, /providerType !== 'sandbox'/);
+  const sandboxAdminToggle = fs.readFileSync(path.join(__dirname, '../app/api/admin/sandbox-payments/route.ts'), 'utf8');
+  assert.match(sandboxAdminToggle, /isPanelAdmin\(\)/);
+  assert.match(sandboxAdminToggle, /resolveTrustedOrigins\(\)/);
+  assert.match(sandboxAdminToggle, /sandbox_payments_enabled/);
+  assert.match(sandboxAdminToggle, /noFundsMoved|هیچ دریافت یا انتقال وجه واقعی/);
+  assert.match(start, /fractionalDigits > currency\.decimalPlaces/);
+  const accountPanel = fs.readFileSync(path.join(__dirname, '../components/AccountDashboard.tsx'), 'utf8');
+  const adminPanel = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  const panelData = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  assert.match(accountPanel, /sandboxPaymentsEnabled: boolean/);
+  assert.match(accountPanel, /startSandboxPayment/);
+  assert.match(accountPanel, /simulateSandboxPayment/);
+  assert.match(accountPanel, /هیچ وجهی دریافت یا منتقل نمی‌کند/);
+  assert.match(adminPanel, /sandbox_payments_enabled/);
+  assert.match(adminPanel, /پرداخت آزمایشی \(بدون وجه واقعی\)/);
+  assert.match(panelData, /eq\(paymentProviders\.providerType, 'sandbox'\)/);
+  assert.match(panelData, /sandboxPaymentsEnabled: sandboxSetting\[0\]\?\.value === true/);
+});
+
+test('contact email migration terminates the unique index statement before recording migration', () => {
+  const migration = fs.readFileSync(path.join(__dirname, '../migrations/0003_user_contact_email.sql'), 'utf8');
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS user_contact_email_uq[\s\S]*?ON "user" \(contact_email\);\s*INSERT INTO daap_schema_migrations/);
 });

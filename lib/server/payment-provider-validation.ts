@@ -2,7 +2,7 @@ export type PaymentProviderInput = {
   code: string;
   title: string;
   market: 'domestic' | 'international' | 'crypto';
-  providerType: 'gateway' | 'manual' | 'wallet' | 'blockchain' | 'other';
+  providerType: 'gateway' | 'manual' | 'wallet' | 'blockchain' | 'sandbox' | 'other';
   supportedCurrencies: string[];
   network: string | null;
 };
@@ -24,7 +24,7 @@ export function parsePaymentProviderInput(value: unknown): PaymentProviderInput 
     || title.length < 2 || title.length > 80
     || (market !== 'domestic' && market !== 'international' && market !== 'crypto')
     || (providerType !== 'gateway' && providerType !== 'manual' && providerType !== 'wallet'
-      && providerType !== 'blockchain' && providerType !== 'other')
+      && providerType !== 'blockchain' && providerType !== 'sandbox' && providerType !== 'other')
     || networkValue.length > 40
     || supportedCurrencies.length !== rawCurrencies.length
     || supportedCurrencies.some((code) => !/^[A-Z]{3,8}$/.test(code))) return null;

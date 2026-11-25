@@ -12,6 +12,8 @@ type AccountData = {
   memberships: Array<{ id: string; organizationName: string; organizationStatus: string; role: string; status: string; createdAt: string }>;
   plans: Array<{ id: string; code: string; tier: string; title: string; durationMonths: number | null; durationDays: number | null; trialDays: number; features: string[]; isNegotiable: boolean }>;
   prices: Array<{ id: string; planId: string; currencyCode: string; amount: string }>;
+  sandboxPaymentsEnabled: boolean;
+  sandboxProviders: Array<{ id: string; code: string; title: string; supportedCurrencies: string[] }>;
 };
 
 const faDate = (v: string | null) => v ? new Date(v).toLocaleDateString('fa-IR') : '—';
@@ -34,6 +36,26 @@ export default function AccountDashboard({ user, data, dataError }: { user: { id
     } catch (e) { setMessage(e instanceof Error ? e.message : 'خطای نامشخص'); }
     finally { setBusy(''); }
   }
+
+  async function startSandboxPayment(planId: string, currencyCode: string, providerId: string) {
+    const requestId = window.crypto.randomUUID();
+    await api('/api/account/payments/sandbox', 'POST', { planId, currencyCode, providerId, requestId });
+  }
+
+  async function simulateSandboxPayment(paymentId: string, result: 'approved' | 'declined') {
+    const message = result === 'approved'
+      ? 'نتیجه آزمایشی تأیید شود؟ در این آزمون هیچ پولی جابه‌جا نمی‌شود.'
+      : 'نتیجه آزمایشی رد پرداخت ثبت شود؟ هیچ پولی جابه‌جا نمی‌شود.';
+    if (!window.confirm(message)) return;
+    await api(`/api/account/payments/sandbox/${paymentId}/simulate`, 'POST', { result });
+  }
+
+  const paymentStatusLabel = (status: string) => ({
+    pending: 'در انتظار',
+    succeeded: 'موفق',
+    failed: 'ناموفق',
+    refunded: 'برگشت‌خورده',
+  }[status] || status);
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -64,9 +86,9 @@ export default function AccountDashboard({ user, data, dataError }: { user: { id
           <div className="daap-panel-grid-two"><section className="daap-panel-card"><h2>آخرین اشتراک‌ها</h2>{data.subscriptions.slice(0,5).map(x => <div className="daap-panel-row" key={x.id}><span>{x.planTitle || 'طرح اشتراک'}</span><b>{x.status}</b><small>{faDate(x.createdAt)}</small></div>)}{!data.subscriptions.length && <p className="daap-panel-muted">هنوز اشتراکی ثبت نشده است.</p>}</section><section className="daap-panel-card"><h2>آخرین پرداخت‌ها</h2>{data.payments.slice(0,5).map(x => <div className="daap-panel-row" key={x.id}><span>{money(x.amount,x.currencyCode)}</span><b>{x.status}</b><small>{faDate(x.createdAt)}</small></div>)}{!data.payments.length && <p className="daap-panel-muted">تراکنشی ثبت نشده است.</p>}</section></div>
           <section className="daap-panel-card"><h2>حریم خصوصی و نگهداری اطلاعات</h2><p>دفترهای این نسخه در IndexedDB دستگاه نگهداری می‌شوند. رمزنگاری محتوای محلی و همگام‌سازی ابری هنوز پیاده‌سازی و فعال نشده‌اند؛ بنابراین این صفحه نباید به‌عنوان تضمین رمزنگاری دفترها تلقی شود. لغو دستگاه، محتوای محلی آن دستگاه را پاک نمی‌کند.</p></section>
         </>}
-        {tab === 'plans' && <section className="daap-panel-card"><h2>طرح‌ها و اشتراک‌ها</h2><p className="daap-panel-muted">درخواست طرح ثبت می‌شود و پس از بررسی مدیریت فعال خواهد شد؛ این مرحله به‌تنهایی پرداخت بانکی انجام نمی‌دهد.</p><div className="daap-panel-plan-grid">{data.plans.map(plan => <article key={plan.id}><small>{plan.tier}</small><h3>{plan.title}</h3><p>{plan.durationMonths ? `${plan.durationMonths} ماه` : plan.durationDays ? `${plan.durationDays} روز` : 'مدت توافقی'}</p><ul>{plan.features.map((f,i)=><li key={i}>{f}</li>)}</ul>{data.prices.filter(p=>p.planId===plan.id).map(p=><p key={p.id}>{money(p.amount,p.currencyCode)}</p>)}<button disabled={!!busy} onClick={()=>void api('/api/account/subscriptions','POST',{planId:plan.id,currencyCode:data.prices.find(p=>p.planId===plan.id)?.currencyCode || 'IRR'})}>درخواست این طرح</button></article>)}</div><h3>سوابق اشتراک</h3>{data.subscriptions.map(x=><div className="daap-panel-row" key={x.id}><span>{x.planTitle} · {money(x.amount,x.currencyCode)}</span><b>{x.status}</b><small>{faDate(x.createdAt)}</small></div>)}</section>}
+        {tab === 'plans' && <section className="daap-panel-card"><h2>طرح‌ها و اشتراک‌ها</h2><p className="daap-panel-muted">درخواست طرح ثبت می‌شود و پس از بررسی مدیریت تعیین تکلیف خواهد شد. پرداخت آزمایشی فقط برای بررسی گردش کار است و هیچ وجهی دریافت یا منتقل نمی‌کند.</p>{data.sandboxPaymentsEnabled && <div className="daap-panel-message" role="status">حالت پرداخت آزمایشی فعال است. فقط ارائه‌دهندگان «آزمایشی» در این بخش دیده می‌شوند؛ نتیجه شبیه‌سازی به معنی پرداخت واقعی نیست.</div>}<div className="daap-panel-plan-grid">{data.plans.map(plan => <article key={plan.id}><small>{plan.tier}</small><h3>{plan.title}</h3><p>{plan.durationMonths ? `${plan.durationMonths} ماه` : plan.durationDays ? `${plan.durationDays} روز` : 'مدت توافقی'}</p><ul>{plan.features.map((f,i)=><li key={i}>{f}</li>)}</ul>{data.prices.filter(p=>p.planId===plan.id).map(price=><div className="daap-panel-row" key={price.id}><span>{money(price.amount,price.currencyCode)}</span>{data.sandboxPaymentsEnabled && data.sandboxProviders.filter(provider=>provider.supportedCurrencies.includes(price.currencyCode)).map(provider=><button key={provider.id} disabled={!!busy} onClick={()=>void startSandboxPayment(plan.id,price.currencyCode,provider.id)}>پرداخت آزمایشی · {provider.title}</button>)}</div>)}<button disabled={!!busy} onClick={()=>void api('/api/account/subscriptions','POST',{planId:plan.id,currencyCode:data.prices.find(price=>price.planId===plan.id)?.currencyCode || 'IRR'})}>درخواست اشتراک بدون پرداخت آنلاین</button></article>)}</div><h3>سوابق اشتراک</h3>{data.subscriptions.map(x=><div className="daap-panel-row" key={x.id}><span>{x.planTitle} · {money(x.amount,x.currencyCode)}</span><b>{x.status}</b><small>{faDate(x.createdAt)}</small></div>)}</section>}
         {tab === 'devices' && <section className="daap-panel-card"><h2>دستگاه‌های متصل</h2><p className="daap-panel-muted">لغو دستگاه، دسترسی همگام‌سازی آن را غیرفعال می‌کند.</p>{data.devices.map(x=><div className="daap-panel-row" key={x.id}><span>{x.deviceName || x.platform}</span><small>{x.platform} · آخرین فعالیت {faDate(x.lastSeenAt)}</small><b>{x.revokedAt ? 'لغوشده' : 'فعال'}</b>{!x.revokedAt && <button disabled={!!busy} onClick={()=>void api(`/api/account/devices/${x.id}`,'DELETE')}>لغو دستگاه</button>}</div>)}{!data.devices.length && <p>دستگاهی ثبت نشده است.</p>}</section>}
-        {tab === 'payments' && <section className="daap-panel-card"><h2>تاریخچه پرداخت‌ها</h2>{data.payments.map(x=><div className="daap-panel-row" key={x.id}><span>{money(x.amount,x.currencyCode)} · {x.provider}</span><b>{x.status}</b><small>{faDate(x.createdAt)} · {x.providerReference || 'بدون کد پیگیری'}</small></div>)}{!data.payments.length && <p>هنوز پرداختی ثبت نشده است.</p>}</section>}
+        {tab === 'payments' && <section className="daap-panel-card"><h2>تاریخچه پرداخت‌ها</h2>{data.sandboxPaymentsEnabled && <p className="daap-panel-muted">پرداخت‌های آزمایشی در این فهرست با پیشوند sandbox مشخص می‌شوند. تأیید یا رد آن‌ها صرفاً یک نتیجه ساختگی برای آزمون است و تراکنش بانکی یا رمزارزی انجام نمی‌شود.</p>}{data.payments.map(x=><div className="daap-panel-row" key={x.id}><span>{money(x.amount,x.currencyCode)} · {x.provider}</span><b>{paymentStatusLabel(x.status)}</b><small>{faDate(x.createdAt)} · {x.providerReference || 'بدون کد پیگیری'}</small>{data.sandboxPaymentsEnabled && x.provider.startsWith('sandbox:') && x.status==='pending' && <div><button disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'approved')}>شبیه‌سازی تأیید</button><button className="daap-panel-action danger" disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'declined')}>شبیه‌سازی رد</button></div>}</div>)}{!data.payments.length && <p>هنوز پرداختی ثبت نشده است.</p>}</section>}
         {tab === 'organizations' && <section className="daap-panel-card"><h2>سازمان‌ها و عضویت‌ها</h2>{data.memberships.map(x=><div className="daap-panel-row" key={x.id}><span>{x.organizationName}</span><b>{x.role} · {x.status}</b><small>وضعیت سازمان: {x.organizationStatus}</small></div>)}{!data.memberships.length && <p>عضویت سازمانی ثبت نشده است.</p>}</section>}
         {tab === 'profile' && <section className="daap-panel-card"><h2>مشخصات حساب</h2><form className="daap-panel-form" onSubmit={saveProfile}><label>نام نمایشی<input value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={100} required/></label><label>ایمیل<input value={user.email} readOnly dir="ltr"/></label><button disabled={!!busy || name.trim().length<2}>ذخیره مشخصات</button></form><div className="daap-panel-security"><h3>امنیت حساب</h3><p>از رمز عبور قوی استفاده کنید و دستگاه‌های ناشناس را از بخش دستگاه‌ها لغو کنید. توجه داشته باشید که محتوای دفترهای محلی هنوز در حالت سکون رمزنگاری نشده است.</p></div></section>}
       </>}
