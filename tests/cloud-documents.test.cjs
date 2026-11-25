@@ -117,6 +117,7 @@ test('cloud documents API scopes reads and writes to the authenticated owner and
   assert.match(route, /WHERE user_id = \$1/);
   assert.match(route, /AND client_document_id = \$2/);
   assert.match(route, /AND server_updated_at = \$8::timestamptz/);
+  assert.match(route, /GREATEST\(clock_timestamp\(\), server_updated_at \+ INTERVAL '1 microsecond'\)/);
   assert.match(route, /ON CONFLICT \(user_id, client_document_id\) DO NOTHING/);
   assert.match(route, /REQUEST_ORIGIN_NOT_ALLOWED/);
   assert.match(route, /MAX_CLOUD_DOCUMENT_RESPONSE_BYTES/);
