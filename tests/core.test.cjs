@@ -11,6 +11,7 @@ const { createInkRecognitionRequest, validateNativeInkResult } = require('../.te
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
+const { isBulkInvitationConfigured } = require('../.test-build/server/bulk-import-invitations.js');
 const { validatePasswordRotationPayload } = require('../.test-build/server/password-rotation.js');
 const { normalizeImportPhone, validateBulkImportRows } = require('../.test-build/server/bulk-import-validation.js');
 const { validateXlsxZipArchive } = require('../.test-build/xlsx-import.js');
@@ -230,16 +231,17 @@ test('bulk import preview is admin-only and records aggregate counts without cre
   assert.match(route, /validateBulkImportRows/);
   assert.match(route, /status: 'previewed'/);
   assert.match(route, /createdCount: 0/);
-  assert.match(route, /accountCreationImplemented: false/);
-  assert.match(route, /canCreateAccounts: false/);
+  assert.match(route, /accountCreationImplemented: true/);
+  assert.match(route, /canCreateAccounts/);
   assert.match(route, /writePanelAudit/);
   assert.doesNotMatch(route, /db\.insert\(user\)/);
   const reportBlock = route.slice(route.indexOf('const report ='), route.indexOf('const jobId'));
   assert.doesNotMatch(reportBlock, /phoneNumber|inputMobile|email|name|rows/);
   assert.doesNotMatch(route, /sendOTP|deliverWebhook/);
+  assert.match(route, /isBulkInvitationConfigured/);
   assert.match(panel, /parseXlsxImportFile/);
   assert.match(panel, /\.xlsx/);
-  assert.match(panel, /هیچ حسابی ایجاد نمی‌کند/);
+  assert.match(panel, /executeImport/);
   assert.match(adminPage, /getCloudConfigStatus\(\)\.smsDeliveryConfigured/);
 });
 
@@ -305,6 +307,56 @@ test('forced password rotation is server-owned, gates cloud access, and revokes 
   assert.match(adminPage, /ForcedPasswordChangePanel/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false/);
   assert.match(runner, /0002_force_password_change\.sql/);
+});
+
+
+test('bulk SMS invitation readiness requires database, auth, SMS webhook and a dedicated template', () => {
+  const configured = {
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgres://daap:secret@db.example.com:5432/daap',
+    BETTER_AUTH_SECRET: 'a'.repeat(48),
+    BETTER_AUTH_URL: 'https://daap.example.com',
+    BETTER_AUTH_TRUSTED_ORIGINS: 'https://admin.daap.example.com',
+    DAAP_SMS_WEBHOOK_URL: 'https://sms.example.com/send',
+    DAAP_SMS_WEBHOOK_TOKEN: 'provider-token',
+    DAAP_SMS_IMPORT_TEMPLATE: 'daap-initial-invitation',
+  };
+  assert.equal(isBulkInvitationConfigured(configured), true);
+  assert.equal(isBulkInvitationConfigured({ ...configured, DAAP_SMS_IMPORT_TEMPLATE: '' }), false);
+  assert.equal(isBulkInvitationConfigured({ ...configured, DAAP_SMS_WEBHOOK_URL: 'http://sms.example.com/send' }), false);
+  assert.equal(isBulkInvitationConfigured({ ...configured, DATABASE_URL: '' }), false);
+});
+
+test('bulk invitation execution is admin-only, bounded, OTP-based and forces a personal password', () => {
+  const execute = fs.readFileSync(path.join(__dirname, '../app/api/admin/imports/execute/route.ts'), 'utf8');
+  const invite = fs.readFileSync(path.join(__dirname, '../lib/server/bulk-import-invitations.ts'), 'utf8');
+  const preview = fs.readFileSync(path.join(__dirname, '../app/api/admin/imports/preview/route.ts'), 'utf8');
+  const schema = fs.readFileSync(path.join(__dirname, '../lib/server/schema.ts'), 'utf8');
+  const runner = fs.readFileSync(path.join(__dirname, '../scripts/migrate.mjs'), 'utf8');
+  const contactMigration = fs.readFileSync(path.join(__dirname, '../migrations/0003_user_contact_email.sql'), 'utf8');
+  const passwordPanel = fs.readFileSync(path.join(__dirname, '../components/ForcedPasswordChangePanel.tsx'), 'utf8');
+
+  assert.match(execute, /getPanelActor\(\)/);
+  assert.match(execute, /isPanelAdmin\(\)/);
+  assert.match(execute, /isTrustedRequest/);
+  assert.match(execute, /bulk_user_import_enabled/);
+  assert.match(execute, /MAX_EXECUTION_ROWS = 100/);
+  assert.match(execute, /mustChangePassword: true/);
+  assert.match(execute, /phoneNumberVerified: false/);
+  assert.match(execute, /contactEmail/);
+  assert.match(execute, /phoneOtpRequired: true/);
+  assert.match(execute, /sendBulkInvitation/);
+  assert.doesNotMatch(execute, /temporaryPassword|tempPassword|newPassword|randomBytes/);
+  assert.match(invite, /DAAP_SMS_IMPORT_TEMPLATE/);
+  assert.match(invite, /loginUrl/);
+  assert.doesNotMatch(invite, /password:|code:/);
+  assert.match(preview, /accountCreationImplemented: true/);
+  assert.match(preview, /accountCreationFeatureEnabled && bulkInvitationConfigured/);
+  assert.match(schema, /contactEmail: text\('contact_email'\)/);
+  assert.match(contactMigration, /ADD COLUMN IF NOT EXISTS contact_email text/);
+  assert.match(runner, /0003_user_contact_email\.sql/);
+  assert.match(passwordPanel, /requiresCurrentPassword/);
+  assert.match(passwordPanel, /loginIdentifier/);
 });
 
 test('calculator respects precedence and Persian digits', () => {
