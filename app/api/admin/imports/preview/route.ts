@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { inArray, eq } from 'drizzle-orm';
+import { inArray, eq, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getPanelActor, isPanelAdmin, writePanelAudit } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
@@ -60,13 +60,14 @@ export async function POST(request: Request) {
         ? db.select({ phoneNumber: user.phoneNumber }).from(user).where(inArray(user.phoneNumber, phoneNumbers))
         : Promise.resolve([]),
       emails.length
-        ? db.select({ email: user.email }).from(user).where(inArray(user.email, emails))
+        ? db.select({ email: user.email, contactEmail: user.contactEmail }).from(user)
+          .where(or(inArray(user.email, emails), inArray(user.contactEmail, emails)))
         : Promise.resolve([]),
       db.select({ value: systemSettings.value }).from(systemSettings)
         .where(eq(systemSettings.key, 'bulk_user_import_enabled')).limit(1),
     ]);
     const existingPhones = new Set(phoneMatches.map((item) => item.phoneNumber).filter(Boolean));
-    const existingEmails = new Set(emailMatches.map((item) => item.email.toLowerCase()));
+    const existingEmails = new Set(emailMatches.flatMap((item) => [item.email, item.contactEmail].filter((value): value is string => Boolean(value)).map((value) => value.toLowerCase())));
     const rows = previewRows.map((row) => {
       if (row.status !== 'ready') return row;
       const issues = [...row.issues];
