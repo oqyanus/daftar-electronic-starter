@@ -1030,7 +1030,7 @@ test('Android host restricts the native OCR bridge to the configured trusted HTT
   assert.match(activity, /allowContentAccess = false/);
   assert.match(activity, /MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(activity, /setAcceptThirdPartyCookies\(webView, false\)/);
-  assert.doesNotMatch(activity, /\\.addJavascriptInterface\\s*\\(/);
+  assert.doesNotMatch(activity, /\.addJavascriptInterface\s*\(/);
 
   assert.match(bridge, /sourceOrigin: Uri, isMainFrame: Boolean/);
   assert.match(bridge, /!isMainFrame \|\| !isSameOrigin\(sourceOrigin, trustedOrigin\)/);
