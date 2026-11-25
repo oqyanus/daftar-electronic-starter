@@ -99,7 +99,9 @@ test('cloud sync queues ciphertext only, pushes, pulls remote documents and pres
     db = undefined;
   } finally {
     lockLocalVaultSession();
-    await deleteDB(DATABASE_NAME);
+    // Several public local-db read helpers intentionally keep their IndexedDB
+    // connection open for the browser session. The test worker owns this DB,
+    // so do not await deleteDB() here (it would wait for those connections).
     if (previousWindow === undefined) delete global.window; else global.window = previousWindow;
     if (previousDocument === undefined) delete global.document; else global.document = previousDocument;
   }
