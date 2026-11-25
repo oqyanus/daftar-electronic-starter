@@ -2,7 +2,7 @@
 
 import { ChangeEvent, ClipboardEvent as ReactClipboardEvent, type CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen, CloudOff, FilePlus2, FolderOpen, Laptop, Plus, Search, Smartphone, Tablet,
+  BookOpen, Cloud, CloudOff, FilePlus2, FolderOpen, Laptop, Plus, Search, Smartphone, Tablet,
   Trash2, Printer, FileText, Edit3, RotateCcw,
   Eraser, PenLine, Undo2, Redo2, ShieldCheck, X, FileDown, BookMarked, ImagePlus, CalendarDays, Calculator as CalculatorIcon, FileUp,
   Archive, FolderUp, AppWindow, Palette, LogOut, Sparkles, LockKeyhole,
@@ -26,6 +26,7 @@ import { createInkRecognitionRequest, sendInkRecognitionRequest, validateNativeI
 import { normalizeWordClipboardHtml, plainTextFromHtml, sanitizeRichHtml } from '@/lib/rich-html';
 import RichTextEditor, { type RichTextEditorHandle } from '@/components/RichTextEditor';
 import LocalVaultTransferDialog from '@/components/LocalVaultTransferDialog';
+import CloudSyncDialog from '@/components/CloudSyncDialog';
 
 const palette = ['#d9a441', '#5b8def', '#42a58a', '#a17ad1', '#df806c'];
 const inkColors = ['#172b45', '#174ea6', '#26845b', '#a33b3b', '#111111'];
@@ -99,6 +100,7 @@ export default function NotebookApp() {
   const [themeDialogOpen, setThemeDialogOpen] = useState(false);
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [vaultCopyOpen, setVaultCopyOpen] = useState(false);
+  const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [appDialog, setAppDialog] = useState<AppDialog | null>(null);
   const [notebookCreateOpen, setNotebookCreateOpen] = useState(false);
   const [newNotebookTitle, setNewNotebookTitle] = useState('دفتر جدید');
@@ -1152,6 +1154,7 @@ export default function NotebookApp() {
         {!appInstalled && <button className="tool-button install-device-button" onClick={() => void installPwa()} title="افزودن نسخه وب دفتر به صفحه اصلی یا دسکتاپ دستگاه؛ فایل EXE یا APK نصب نمی‌کند"><AppWindow size={17}/> افزودن به دستگاه</button>}
         <button className="tool-button backup-button" onClick={exportBackup} title="ساخت و دریافت فایل پشتیبان JSON"><Archive size={18}/> پشتیبان‌گیری</button>
         <button className="tool-button vault-copy-button" onClick={() => setVaultCopyOpen(true)} title="تهیه فایل پشتیبان رمز‌شده یا بازیابی آن روی دستگاه دیگر"><LockKeyhole size={17}/> پشتیبان رمز‌شده</button>
+        <button className="tool-button cloud-sync-button" onClick={() => setCloudSyncOpen(true)} title="وضعیت همگام‌سازی ابری و حل تعارض بین دستگاه‌ها"><Cloud size={17}/> همگام‌سازی</button>
         <button className="tool-button" onClick={() => wordInput.current?.click()} title="واردکردن فایل Word با قالب‌بندی"><FileUp size={17}/> ورود Word</button>
         <input ref={wordInput} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={importWord}/>
         <button className="tool-button restore-button" onClick={() => importInput.current?.click()} title="بازیابی دفترها از فایل پشتیبان JSON"><FolderUp size={18}/> بازیابی پشتیبان</button>
@@ -1221,6 +1224,7 @@ export default function NotebookApp() {
     </section>
     {themeDialogOpen && <div className="modal-backdrop"><section className="settings-modal theme-settings-modal" dir="rtl"><div className="modal-heading"><Palette size={21}/><h2>ظاهر کتابخانه و رنگ کاغذ</h2></div><p>تم ملایم فهرست دفترها و رنگ زمینه برگه‌های نوشتن را جداگانه انتخاب کنید. رنگ کاغذ فقط در نمایش اعمال می‌شود و فایل‌های چاپ، PDF و Word با زمینه سفید تولید می‌شوند.</p><div className="theme-section-title">تم ملایم کتابخانه</div><div className="home-theme-choices">{HOME_THEMES.map((theme) => <button type="button" key={theme.id} className={`home-theme-choice ${homeTheme === theme.id ? 'selected' : ''}`} onClick={() => chooseHomeTheme(theme.id)}><span className="theme-color-swatch" style={{ background: theme.color }}/><span><b>{theme.title}</b><small>{theme.description}</small></span>{homeTheme === theme.id && <Sparkles size={17}/>}</button>)}</div><label className="custom-home-color"><span><b>رنگ دلخواه شما</b><small>یک رنگ ملایم انتخاب کنید؛ انتخاب شما ذخیره می‌شود.</small></span><input type="color" value={homeCustomColor} onChange={(event) => chooseCustomHomeColor(event.target.value)}/></label><div className="theme-section-title paper-theme-title">رنگ برگه‌های نوشتن</div><div className="paper-color-choices">{PAPER_COLORS.map((choice) => <button type="button" key={choice.color} className={`paper-color-choice ${paperColor === choice.color ? 'selected' : ''}`} onClick={() => choosePaperColor(choice.color)} aria-pressed={paperColor === choice.color}><span className="paper-color-swatch" style={{ background: choice.color }}/><b>{choice.title}</b>{paperColor === choice.color && <Sparkles size={15}/>}</button>)}</div><label className="custom-home-color paper-custom-color"><span><b>رنگ دلخواه برگه</b><small>رنگ انتخابی فقط در صفحه‌نمایش دیده می‌شود.</small></span><input type="color" value={paperColor} onChange={(event) => choosePaperColor(event.target.value)}/></label><div className="modal-actions"><button className="outline" onClick={() => setThemeDialogOpen(false)}>بستن</button></div></section></div>}
     {installHelpOpen && <div className="modal-backdrop"><section className="settings-modal install-help-modal" dir="rtl"><div className="modal-heading"><AppWindow size={22}/><h2>افزودن داپ به دستگاه یعنی چه؟</h2></div><p>این گزینه نسخه وب داپ را به صفحه اصلی موبایل یا دسکتاپ رایانه اضافه می‌کند تا با آیکون داپ و در پنجره‌ای مستقل باز شود.</p><div className="install-explain-list"><div><Smartphone size={20}/><span><b>موبایل و تبلت</b><small>در منوی مرورگر، «افزودن به صفحه اصلی» را انتخاب کنید.</small></span></div><div><Laptop size={20}/><span><b>رایانه</b><small>در Chrome یا Edge، گزینه «Install app» یا «نصب برنامه» را از منوی مرورگر انتخاب کنید.</small></span></div></div><p className="install-disclaimer">این کار فایل EXE یا APK نصب نمی‌کند، هزینه‌ای ندارد و حساب ابری ایجاد نمی‌کند. برای استفاده در این رایانه همچنان سرور محلی باید اجرا باشد.</p><div className="modal-actions"><button className="primary" onClick={() => setInstallHelpOpen(false)}>متوجه شدم</button></div></section></div>}
+    {cloudSyncOpen && <CloudSyncDialog onClose={() => setCloudSyncOpen(false)} />}
     {vaultCopyOpen && <LocalVaultTransferDialog
       onClose={() => setVaultCopyOpen(false)}
       beforeStart={async () => {

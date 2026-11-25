@@ -159,6 +159,7 @@ async function saveRemoteConflict(
   context: LocalRecordContext,
   remote: RemoteCloudDocument,
   localRevision: string | null,
+  localEntry?: LocalVaultStoredRecord | null,
 ) {
   const clientDocumentId = makeClientDocumentId(context.store, context.id);
   const conflict: LocalCloudSyncConflict = {
@@ -166,6 +167,7 @@ async function saveRemoteConflict(
     store: context.store,
     recordId: context.id,
     localRevision,
+    localUpdatedAt: localEntry?.updatedAt ?? null,
     remoteEncryptedPayload: remote.encryptedPayload,
     remoteClientUpdatedAt: remote.clientUpdatedAt,
     remoteServerUpdatedAt: remote.serverUpdatedAt,
@@ -208,7 +210,7 @@ async function applyRemoteDocument(
       await tx.done;
       return 'unchanged';
     }
-    await saveRemoteConflict(db, context, remote, pending.revision);
+    await saveRemoteConflict(db, context, remote, pending.revision, localEntry);
     return 'conflict';
   }
 
@@ -241,7 +243,7 @@ async function applyRemoteDocument(
   // A document modified locally outside the enabled sync window is never overwritten silently.
   if (knownVersion && localEntry && localTimestamp > (Date.parse(knownVersion.clientUpdatedAt) || 0)
     && remote.serverUpdatedAt !== knownVersion.serverUpdatedAt) {
-    await saveRemoteConflict(db, context, remote, null);
+    await saveRemoteConflict(db, context, remote, null, localEntry);
     return 'conflict';
   }
 
@@ -329,6 +331,172 @@ export async function disableLocalCloudSync(): Promise<void> {
   try {
     const current = await readMetadata(db);
     await db.put('cloudSyncMeta', { ...current, id: 'default', enabled: false });
+  } finally {
+    db.close();
+  }
+}
+
+
+export type LocalCloudSyncConflictSummary = {
+  clientDocumentId: string;
+  store: LocalRecordContext['store'];
+  recordId: string;
+  detectedAt: string;
+  remoteDeletedAt: string | null;
+};
+
+export type LocalCloudSyncResolution = 'keep-local' | 'use-remote';
+
+/** Exposes conflict identifiers and timestamps only; document content remains encrypted. */
+export async function listLocalCloudSyncConflicts(): Promise<LocalCloudSyncConflictSummary[]> {
+  const db = await getLocalDB();
+  try {
+    const items = await db.getAll('cloudSyncConflicts');
+    return items
+      .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt))
+      .map(({ clientDocumentId, store, recordId, detectedAt, remoteDeletedAt }) => ({
+        clientDocumentId, store, recordId, detectedAt, remoteDeletedAt,
+      }));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Resolves one conflict only when the local snapshot still matches the snapshot
+ * that was present when the conflict was recorded. This prevents a late click
+ * from replacing edits made after conflict detection.
+ */
+export async function resolveLocalCloudSyncConflict(
+  clientDocumentId: string,
+  resolution: LocalCloudSyncResolution,
+): Promise<void> {
+  if (resolution !== 'keep-local' && resolution !== 'use-remote') {
+    throw new Error('روش حل تعارض معتبر نیست.');
+  }
+  const { db, key } = await requireUnlockedSyncContext();
+  try {
+    const context = parseClientDocumentId(clientDocumentId);
+    if (!context || makeClientDocumentId(context.store, context.id) !== clientDocumentId) {
+      throw new Error('شناسه تعارض همگام‌سازی معتبر نیست.');
+    }
+    const conflict = await db.get('cloudSyncConflicts', clientDocumentId);
+    if (!conflict) throw new Error('این تعارض قبلاً حل شده یا دیگر وجود ندارد.');
+    if (!Number.isFinite(Date.parse(conflict.remoteServerUpdatedAt))
+      || !Number.isFinite(Date.parse(conflict.remoteClientUpdatedAt))) {
+      throw new Error('نسخه سرور در اطلاعات تعارض معتبر نیست.');
+    }
+
+    const remoteEnvelope = parseEncryptedEnvelope(conflict.remoteEncryptedPayload);
+    if (!remoteEnvelope) throw new Error('محتوای رمز‌شده نسخه سرور معتبر نیست.');
+    if (resolution === 'use-remote' && !conflict.remoteDeletedAt) {
+      const remoteValue = await decryptLocalRecord<unknown>(remoteEnvelope, key, context);
+      if (!remoteValue || typeof remoteValue !== 'object' || Array.isArray(remoteValue)
+        || (remoteValue as { id?: unknown }).id !== context.id) {
+        throw new Error('شناسه محتوای رمز‌شده نسخه سرور با سند تعارض مطابقت ندارد.');
+      }
+    }
+
+    const localId = JSON.stringify([context.store, context.id]);
+    const tx = db.transaction(
+      ['vaultRecords', 'cloudSyncOutbox', 'cloudSyncVersions', 'cloudSyncConflicts'],
+      'readwrite',
+    );
+    const recordStore = tx.objectStore('vaultRecords');
+    const outboxStore = tx.objectStore('cloudSyncOutbox');
+    const versionStore = tx.objectStore('cloudSyncVersions');
+    const conflictStore = tx.objectStore('cloudSyncConflicts');
+
+    const currentConflict = await conflictStore.get(clientDocumentId);
+    const currentOutbox = await outboxStore.get(clientDocumentId);
+    const currentLocal = await recordStore.get(localId);
+    if (!currentConflict
+      || currentConflict.detectedAt !== conflict.detectedAt
+      || currentConflict.remoteEncryptedPayload !== conflict.remoteEncryptedPayload) {
+      tx.abort();
+      await tx.done.catch(() => undefined);
+      throw new Error('تعارض هنگام اجرا تغییر کرده است؛ فهرست را تازه‌سازی و دوباره بررسی کن.');
+    }
+
+    if (conflict.localRevision !== null) {
+      if (!currentOutbox || currentOutbox.revision !== conflict.localRevision) {
+        tx.abort();
+        await tx.done.catch(() => undefined);
+        throw new Error('نسخه محلی پس از ثبت تعارض تغییر کرده است؛ برای جلوگیری از حذف ویرایش جدید، دوباره همگام‌سازی کن.');
+      }
+    } else {
+      if (conflict.localUpdatedAt === undefined
+        || (currentLocal?.updatedAt ?? null) !== (conflict.localUpdatedAt ?? null)) {
+        tx.abort();
+        await tx.done.catch(() => undefined);
+        throw new Error('نسخه محلی پس از ثبت تعارض تغییر کرده یا اطلاعات قدیمی تعارض کافی نیست؛ دوباره همگام‌سازی کن.');
+      }
+    }
+
+    if (resolution === 'use-remote') {
+      if (conflict.remoteDeletedAt) {
+        recordStore.delete(localId);
+      } else {
+        recordStore.put({
+          id: localId,
+          store: context.store,
+          recordId: context.id,
+          envelope: remoteEnvelope,
+          updatedAt: conflict.remoteClientUpdatedAt,
+        } satisfies LocalVaultStoredRecord);
+      }
+      outboxStore.delete(clientDocumentId);
+    } else {
+      let queued: LocalCloudSyncOutboxEntry | null = null;
+      if (currentOutbox?.operation === 'delete') {
+        queued = {
+          ...currentOutbox,
+          baseServerUpdatedAt: conflict.remoteServerUpdatedAt,
+          queuedAt: new Date().toISOString(),
+          revision: globalThis.crypto.randomUUID(),
+        };
+      } else if (currentLocal) {
+        if (currentLocal.store !== context.store || currentLocal.recordId !== context.id) {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          throw new Error('رکورد محلی با شناسه تعارض مطابقت ندارد.');
+        }
+        queued = {
+          clientDocumentId,
+          store: context.store,
+          recordId: context.id,
+          operation: 'upsert',
+          encryptedPayload: JSON.stringify(currentLocal.envelope),
+          clientUpdatedAt: currentLocal.updatedAt,
+          deletedAt: null,
+          baseServerUpdatedAt: conflict.remoteServerUpdatedAt,
+          queuedAt: new Date().toISOString(),
+          revision: globalThis.crypto.randomUUID(),
+        };
+      } else if (currentOutbox) {
+        queued = {
+          ...currentOutbox,
+          baseServerUpdatedAt: conflict.remoteServerUpdatedAt,
+          queuedAt: new Date().toISOString(),
+          revision: globalThis.crypto.randomUUID(),
+        };
+      }
+      if (!queued) {
+        tx.abort();
+        await tx.done.catch(() => undefined);
+        throw new Error('نسخه محلی قابل نگهداری پیدا نشد؛ نسخه سرور را بررسی کن.');
+      }
+      outboxStore.put(queued);
+    }
+
+    versionStore.put({
+      clientDocumentId,
+      serverUpdatedAt: conflict.remoteServerUpdatedAt,
+      clientUpdatedAt: conflict.remoteClientUpdatedAt,
+      deletedAt: conflict.remoteDeletedAt,
+    } satisfies LocalCloudSyncVersion);
+    conflictStore.delete(clientDocumentId);
+    await tx.done;
   } finally {
     db.close();
   }
