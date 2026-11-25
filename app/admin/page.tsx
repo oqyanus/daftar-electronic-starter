@@ -5,6 +5,7 @@ import { hasCredentialPassword, isCurrentUserAdmin, isPasswordChangeRequired } f
 import ForcedPasswordChangePanel from '@/components/ForcedPasswordChangePanel';
 import { getAdminPanelData } from '@/lib/server/panels';
 import { getCloudConfigStatus } from '@/lib/server/cloud-config';
+import { isBulkInvitationConfigured } from '@/lib/server/bulk-import-invitations';
 import AdminDashboard from '@/components/AdminDashboard';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,7 @@ export default async function AdminPage() {
     }
     if (!(await isCurrentUserAdmin())) return <Notice title="دسترسی مجاز نیست" body="این حساب مجوز مدیریت DAAP را ندارد." />;
     const data = await getAdminPanelData();
-    return <AdminDashboard data={data} currentUserId={current.user.id} smsDeliveryConfigured={getCloudConfigStatus().smsDeliveryConfigured} />;
+    return <AdminDashboard data={data} currentUserId={current.user.id} smsDeliveryConfigured={getCloudConfigStatus().smsDeliveryConfigured} bulkInvitationConfigured={isBulkInvitationConfigured()} />;
   } catch {
     return <Notice title="داده‌های مدیریت در دسترس نیست" body="اتصال پایگاه داده یا ساختار جداول آماده نیست. هیچ مهاجرت یا تغییری در پایگاه داده به‌صورت خودکار اجرا نشده است." />;
   }
