@@ -30,8 +30,14 @@ const subscriptionStatusLabel = (status: string) => ({
   sandbox_declined: 'رد آزمایشی',
 }[status] || status);
 
-export default function AccountDashboard({ user, data, dataError }: { user: { id: string; name: string; email: string }; data: AccountData | null; dataError: string }) {
+export default function AccountDashboard({ user, data, dataError, hasPassword }: { user: { id: string; name: string; email: string }; data: AccountData | null; dataError: string; hasPassword: boolean }) {
   const [name, setName] = useState(user.name || '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState(dataError);
   const [tab, setTab] = useState('home');
@@ -73,6 +79,54 @@ export default function AccountDashboard({ user, data, dataError }: { user: { id
     await api('/api/account/profile', 'PATCH', { name });
   }
 
+  async function savePassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordError('');
+    setPasswordMessage('');
+    if (newPassword !== confirmPassword) {
+      setPasswordError('رمز جدید و تکرار آن یکسان نیستند.');
+      return;
+    }
+    if (newPassword.trim().length < 12 || newPassword.length > 128) {
+      setPasswordError('رمز جدید باید حداقل ۱۲ و حداکثر ۱۲۸ نویسه داشته باشد.');
+      return;
+    }
+    if (hasPassword && !currentPassword) {
+      setPasswordError('برای تغییر رمز، رمز فعلی را وارد کنید.');
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      if (hasPassword) {
+        const result = await authClient.changePassword({
+          currentPassword,
+          newPassword,
+          revokeOtherSessions: true,
+        });
+        if (result.error) throw new Error(result.error.message || 'تغییر رمز انجام نشد.');
+      } else {
+        const response = await fetch('/api/account/password/set', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ newPassword }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'ایجاد رمز عبور انجام نشد.');
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordMessage('رمز عبور با موفقیت ثبت شد. نشست‌های دیگر حساب نیز لغو شدند.');
+    } catch (cause) {
+      setPasswordError(cause instanceof Error ? cause.message : 'تغییر رمز عبور انجام نشد.');
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
   async function signOut() {
     setBusy('signout');
     await authClient.signOut();
@@ -101,7 +155,7 @@ export default function AccountDashboard({ user, data, dataError }: { user: { id
         {tab === 'devices' && <section className="daap-panel-card"><h2>دستگاه‌های متصل</h2><p className="daap-panel-muted">لغو دستگاه، دسترسی همگام‌سازی آن را غیرفعال می‌کند.</p>{data.devices.map(x=><div className="daap-panel-row" key={x.id}><span>{x.deviceName || x.platform}</span><small>{x.platform} · آخرین فعالیت {faDate(x.lastSeenAt)}</small><b>{x.revokedAt ? 'لغوشده' : 'فعال'}</b>{!x.revokedAt && <button disabled={!!busy} onClick={()=>void api(`/api/account/devices/${x.id}`,'DELETE')}>لغو دستگاه</button>}</div>)}{!data.devices.length && <p>دستگاهی ثبت نشده است.</p>}</section>}
         {tab === 'payments' && <section className="daap-panel-card"><h2>تاریخچه پرداخت‌ها</h2><p className="daap-panel-muted">هر ردیفی که با عنوان «درگاه آزمایشی» مشخص شده فقط نتیجه شبیه‌سازی است؛ حتی در صورت تأیید، اشتراک واقعی یا دسترسی پولی ایجاد نمی‌کند و هیچ تراکنش بانکی یا رمزارزی انجام نمی‌شود.</p>{data.payments.map(x=><div className="daap-panel-row" key={x.id}><span>{money(x.amount,x.currencyCode)} · {paymentProviderLabel(x.provider)}</span><b>{paymentStatusLabel(x.status)}</b><small>{faDate(x.createdAt)} · {x.providerReference || 'بدون کد پیگیری'}</small>{x.provider.startsWith('sandbox:') && x.status==='pending' && <div><button disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'approved')}>شبیه‌سازی تأیید</button><button className="daap-panel-action danger" disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'declined')}>شبیه‌سازی رد</button></div>}</div>)}{!data.payments.length && <p>هنوز پرداختی ثبت نشده است.</p>}</section>}
         {tab === 'organizations' && <section className="daap-panel-card"><h2>سازمان‌ها و عضویت‌ها</h2>{data.memberships.map(x=><div className="daap-panel-row" key={x.id}><span>{x.organizationName}</span><b>{x.role} · {x.status}</b><small>وضعیت سازمان: {x.organizationStatus}</small></div>)}{!data.memberships.length && <p>عضویت سازمانی ثبت نشده است.</p>}</section>}
-        {tab === 'profile' && <section className="daap-panel-card"><h2>مشخصات حساب</h2><form className="daap-panel-form" onSubmit={saveProfile}><label>نام نمایشی<input value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={100} required/></label><label>ایمیل<input value={user.email} readOnly dir="ltr"/></label><button disabled={!!busy || name.trim().length<2}>ذخیره مشخصات</button></form><div className="daap-panel-security"><h3>امنیت حساب</h3><p>از رمز عبور قوی استفاده کنید و دستگاه‌های ناشناس را از بخش دستگاه‌ها لغو کنید. Vault برای ذخیره‌سازی اصلی دفترها رمزگذاری محلی دارد، اما ممکن است نسخه‌های قدیمی بازیابی در IndexedDB باقی مانده باشند. تا بررسی و پاک‌سازی کنترل‌شده آن نسخه‌ها، امنیت رمزگذاری‌شده همه کپی‌های محلی را فرض نکنید.</p></div></section>}
+        {tab === 'profile' && <section className="daap-panel-card"><h2>مشخصات حساب</h2><form className="daap-panel-form" onSubmit={saveProfile}><label>نام نمایشی<input value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={100} required/></label><label>ایمیل<input value={user.email} readOnly dir="ltr"/></label><button disabled={!!busy || name.trim().length<2}>ذخیره مشخصات</button></form><div className="daap-panel-security"><h3>{hasPassword ? 'تغییر رمز عبور' : 'ایجاد رمز عبور'}</h3><p>{hasPassword ? 'برای تغییر رمز، ابتدا رمز فعلی را وارد کنید.' : 'حساب شما با کد یک‌بارمصرف ایجاد شده است و هنوز رمز عبور ندارد؛ یک رمز شخصی بسازید.'} رمز جدید باید حداقل ۱۲ نویسه داشته باشد. پس از ثبت، نشست‌های دیگر حساب لغو می‌شوند.</p><form className="daap-panel-form" onSubmit={savePassword}>{hasPassword && <label>رمز فعلی<input type="password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} autoComplete="current-password" maxLength={128} required/></label>}<label>رمز جدید<input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required/></label><label>تکرار رمز جدید<input type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required/></label><button disabled={passwordBusy || newPassword.trim().length<12 || newPassword.length>128 || !confirmPassword || (hasPassword && !currentPassword)}>{passwordBusy ? 'در حال ثبت رمز…' : hasPassword ? 'تغییر رمز و خروج از نشست‌های دیگر' : 'ثبت رمز و خروج از نشست‌های دیگر'}</button></form>{passwordError && <p className="daap-panel-message" role="alert">{passwordError}</p>}{passwordMessage && <p className="daap-panel-message" role="status">{passwordMessage}</p>}</div><div className="daap-panel-security"><h3>امنیت و نگهداری اطلاعات</h3><p>از رمز عبور قوی استفاده کنید و دستگاه‌های ناشناس را از بخش دستگاه‌ها لغو کنید. Vault برای ذخیره‌سازی اصلی دفترها رمزگذاری محلی دارد، اما ممکن است نسخه‌های قدیمی بازیابی در IndexedDB باقی مانده باشند. تا بررسی و پاک‌سازی کنترل‌شده آن نسخه‌ها، امنیت رمزگذاری‌شده همه کپی‌های محلی را فرض نکنید.</p></div></section>}
       </>}
       <footer className="daap-panel-footer"><Link href="/">بازگشت به دفترها</Link><span>DAAP · Offline-first workspace</span></footer>
     </div>
