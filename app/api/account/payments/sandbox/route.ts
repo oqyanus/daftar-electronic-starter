@@ -120,7 +120,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'این درگاه آزمایشی از ارز انتخاب‌شده پشتیبانی نمی‌کند.' }, { status: 400 });
     }
 
-    const [currency] = await db.select({ code: currencies.code })
+    const [currency] = await db.select({ code: currencies.code, decimalPlaces: currencies.decimalPlaces })
       .from(currencies)
       .where(and(eq(currencies.code, input.currencyCode), eq(currencies.enabled, true)))
       .limit(1);
@@ -148,6 +148,10 @@ export async function POST(request: Request) {
     const amount = String(price?.amount ?? '');
     if (!isPositiveDecimalAmount(amount)) {
       return NextResponse.json({ error: 'برای این طرح و ارز، قیمت مثبت و معتبری ثبت نشده است؛ طرح رایگان یا توافقی از مسیر پرداخت آزمایشی عبور نمی‌کند.' }, { status: 400 });
+    }
+    const fractionalDigits = amount.split('.')[1]?.length ?? 0;
+    if (fractionalDigits > currency.decimalPlaces) {
+      return NextResponse.json({ error: 'تعداد رقم‌های اعشار قیمت از دقت مجاز این ارز بیشتر است.' }, { status: 400 });
     }
 
     const paymentId = randomUUID();
