@@ -141,8 +141,8 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'خروج از نشست‌های دیگر انجام نشد.');
-      setSessionsMessage(result.message || 'نشست‌های دیگر لغو شدند.');
       await loadSessions();
+      setSessionsMessage(result.message || 'نشست‌های دیگر لغو شدند.');
     } catch (cause) {
       setSessionsError(cause instanceof Error ? cause.message : 'خروج از نشست‌های دیگر انجام نشد.');
     } finally {
