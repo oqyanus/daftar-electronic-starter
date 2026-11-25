@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 
-export default function ForcedPasswordChangePanel({ userName }: { userName: string }) {
+export default function ForcedPasswordChangePanel({ userName, requiresCurrentPassword }: { userName: string; requiresCurrentPassword: boolean }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -19,7 +19,7 @@ export default function ForcedPasswordChangePanel({ userName }: { userName: stri
       setError('رمز جدید و تکرار آن یکسان نیستند.');
       return;
     }
-    if (newPassword === currentPassword) {
+    if (requiresCurrentPassword && newPassword === currentPassword) {
       setError('رمز جدید باید با رمز اولیه متفاوت باشد.');
       return;
     }
@@ -35,7 +35,7 @@ export default function ForcedPasswordChangePanel({ userName }: { userName: stri
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({ ...(requiresCurrentPassword ? { currentPassword } : {}), newPassword }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'تغییر رمز انجام نشد.');
@@ -57,24 +57,24 @@ export default function ForcedPasswordChangePanel({ userName }: { userName: stri
         <div className="cloud-account-mark"><img src="/daap-logo.png" alt="نشان داپ"/></div>
         <p className="cloud-account-brand">DAAP · امنیت حساب</p>
         <h1>تغییر رمز اولیه ضروری است</h1>
-        <p className="cloud-account-intro">{userName ? `سلام ${userName}، ` : ''}برای ادامه استفاده از فضای ابری، رمز موقتی را با رمز شخصی خود جایگزین کن.</p>
+        <p className="cloud-account-intro">{userName ? `سلام ${userName}، ` : ''}{requiresCurrentPassword ? 'برای ادامه استفاده از فضای ابری، رمز موقت را با رمز شخصی خود جایگزین کن.' : 'پس از تأیید شماره موبایل، یک رمز شخصی برای حساب خود بساز.'}</p>
         <form className="cloud-account-form" onSubmit={(event) => void submit(event)}>
-          <label><KeyRound size={15}/> رمز فعلی یا رمز اولیه
+          {requiresCurrentPassword && <label><KeyRound size={15}/> رمز فعلی یا رمز اولیه
             <input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" maxLength={128} required/>
-          </label>
+          </label>}
           <label><KeyRound size={15}/> رمز جدید
             <input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required/>
           </label>
           <label><KeyRound size={15}/> تکرار رمز جدید
             <input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required/>
           </label>
-          <button type="submit" className="cloud-account-submit" disabled={busy || !currentPassword || newPassword.length < 12 || !confirmPassword}>
+          <button type="submit" className="cloud-account-submit" disabled={busy || (requiresCurrentPassword && !currentPassword) || newPassword.length < 12 || !confirmPassword}>
             {busy ? 'در حال تغییر رمز…' : 'ثبت رمز جدید'}
           </button>
         </form>
         {error && <p className="cloud-account-message" role="alert">{error}</p>}
         {message && <p className="cloud-account-message" role="status">{message}</p>}
-        <p className="cloud-account-security"><ShieldCheck size={15}/> رمز جدید فقط از طریق سرویس احراز هویت ذخیره می‌شود. نشست‌های دیگر پس از تغییر رمز لغو می‌شوند.</p>
+        <p className="cloud-account-security"><ShieldCheck size={15}/> رمز جدید فقط از طریق سرویس احراز هویت ذخیره می‌شود. نشست‌های دیگر پس از ثبت رمز لغو می‌شوند.</p>
       </section>
     </main>
   );
