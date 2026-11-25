@@ -19,6 +19,6 @@ export function parsePlanPriceInput(value: unknown): PlanPriceInput | null {
       : '';
 
   if (!/^[A-Z][A-Z0-9]{2,7}$/.test(currencyCode)) return null;
-  if (!/^(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$/.test(amount)) return null;
+  if (!/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,6})?$/.test(amount)) return null;
   return { currencyCode, amount };
 }
