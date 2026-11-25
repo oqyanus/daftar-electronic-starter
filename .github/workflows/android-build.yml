@@ -1,0 +1,79 @@
+name: Android debug build
+
+on:
+  pull_request:
+    paths:
+      - "native/android-app/**"
+      - "native/android/**"
+      - "lib/ink-recognition.ts"
+      - ".github/workflows/android-build.yml"
+  push:
+    branches:
+      - "codex/**"
+    paths:
+      - "native/android-app/**"
+      - "native/android/**"
+      - "lib/ink-recognition.ts"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+    inputs:
+      daap_start_url:
+        description: "Public HTTPS URL of the deployed DAAP web application"
+        required: false
+        type: string
+        default: "https://daap.invalid/"
+
+permissions:
+  contents: read
+
+jobs:
+  assemble-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle 9.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Validate app URL
+        env:
+          DAAP_START_URL: ${{ inputs.daap_start_url || 'https://daap.invalid/' }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          value = os.environ["DAAP_START_URL"]
+          parsed = urlparse(value)
+          if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+              raise SystemExit("DAAP_START_URL must be a valid public HTTPS URL without embedded credentials.")
+          if parsed.hostname.endswith(".invalid") or parsed.hostname == "invalid":
+              print("Placeholder URL selected: APK build is compile-only and will show the setup notice.")
+          PY
+
+      - name: Assemble debug APK
+        working-directory: native/android-app
+        env:
+          DAAP_START_URL: ${{ inputs.daap_start_url || 'https://daap.invalid/' }}
+        run: gradle --no-daemon --stacktrace :app:assembleDebug -PdaapStartUrl="$DAAP_START_URL"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-android-debug
+          path: native/android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

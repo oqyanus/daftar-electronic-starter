@@ -10,33 +10,62 @@
 
 ## Android (ML Kit Digital Ink)
 
-مستندات رسمی Google، Digital Ink Recognition را برای صدها زبان معرفی می‌کنند و شناسه‌های فارسی (`fa`) و انگلیسی آمریکا (`en-US`) در فهرست مدل‌ها وجود دارند. API رسمی برای Android و iOS ارائه شده و API مستقیم مرورگر نیست. مدل زبان پیش از نخستین تشخیص باید دریافت شود؛ پس از دریافت، پردازش روی دستگاه و بدون ارسال دست‌خط به سرویس ابری انجام می‌شود. حجم راهنمایی‌شده برای هر مدل حدود ۲۰ مگابایت است و باید فضای خالی دستگاه در نظر گرفته شود.
+پروژه میزبان بومی Android اکنون در مسیر `native/android-app` قرار دارد و کد پل تشخیص دست‌خط در `native/android-app/app/src/main/java/ir/daap/app/DaapInkJavascriptBridge.kt` نگهداری می‌شود.
+
+### فناوری و سازگاری
+
+- Android Gradle Plugin: 9.4.0
+- Gradle: 9.6.0
+- JDK: 17
+- compileSdk / targetSdk: 36
+- minSdk: 24
+- AndroidX WebKit: 1.18.0
+- Google ML Kit Digital Ink Recognition: 19.0.0
+
+ML Kit مدل‌های زبان فارسی با شناسه `fa` و انگلیسی آمریکا با شناسه `en-US` را پشتیبانی می‌کند. هر مدل تقریباً ۲۰ مگابایت فضا نیاز دارد؛ مدل در اولین استفاده و با اتصال اینترنت دریافت می‌شود و پس از دریافت، تشخیص روی خود دستگاه انجام می‌شود. بنابراین اولین دریافت مدل باید آنلاین باشد؛ پس از آن می‌توان قابلیت تشخیص را آفلاین آزمایش کرد.
 
 منابع رسمی:
-- Android: https://developers.google.com/ml-kit/vision/digital-ink-recognition/android
-- iOS: https://developers.google.com/ml-kit/vision/digital-ink-recognition/ios
-- فهرست پشتیبانی زبان‌ها: https://developers.google.com/ml-kit/vision/digital-ink-recognition/base-models
+- Android Digital Ink: https://developers.google.com/ml-kit/vision/digital-ink-recognition/android
+- فهرست مدل‌های زبان: https://developers.google.com/ml-kit/vision/digital-ink-recognition/base-models
+- راهنمای مدل‌ها: https://developers.google.com/ml-kit/tips/installation-paths
+- AndroidX WebKit: https://developer.android.com/jetpack/androidx/releases/webkit
 
-1. در پروژه Android واقعی، Google Maven repository را فعال کنید.
-2. در `app/build.gradle` وابستگی زیر را اضافه کنید:
+### امنیت پل WebView
 
-```gradle
-implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
+میزبان Android از `WebViewCompat.addWebMessageListener` با نام `DAAPNativeInk` استفاده می‌کند. این پل فقط برای مبدأ HTTPS دقیق سایت تنظیم‌شده تزریق می‌شود و پیام دریافتی علاوه بر تطبیق مبدأ، باید از فریم اصلی صفحه باشد.
+
+در این پروژه از `addJavascriptInterface` عمومی استفاده نمی‌شود. این محدودیت مهم است؛ چون رابط‌های JavaScript عمومی در WebView می‌توانند در معرض فریم‌های غیرقابل اعتماد قرار بگیرند.
+
+- فایل و محتوای محلی از طریق WebView قابل دسترسی نیست.
+- محتوای مختلط HTTP در صفحه HTTPS مسدود است.
+- کوکی‌های شخص ثالث غیرفعال‌اند.
+- پیوندهای HTTPS خارج از دامنه اصلی در مرورگر بیرونی باز می‌شوند.
+- درخواست OCR سقف حجم، تعداد خط، تعداد stroke و نقطه، مختصات و زمان دارد.
+- متن و داده دست‌خط برای OCR به سرویس ابری ارسال نمی‌شود.
+
+### Build و تعیین نشانی سایت
+
+نشانی سایت منتشرشده باید در زمان Build تعیین شود. مقدار جایگزین `https://daap.invalid/` فقط برای CI و بررسی کامپایل است و برنامه با این نشانی وارد سایت نمی‌شود.
+
+در Android Studio پوشه `native/android-app` را به‌عنوان پروژه Gradle باز کنید. برای Build واقعی، نشانی HTTPS سایت خود DAAP را در تنظیم Gradle با کلید `daapStartUrl` مشخص کنید:
+
+```text
+-PdaapStartUrl=https://YOUR-DAAP-HOST/
 ```
 
-3. `minSdkVersion` را دست‌کم 23 قرار دهید.
-4. فایل `DaapInkJavascriptBridge.kt` را در پروژه Android خود اضافه کنید.
-5. فقط برای WebView محلی و قابل اعتماد برنامه، آن را ثبت کنید:
+در GitHub Actions نیز Workflow با عنوان **Android debug build** امکان دریافت همین نشانی را از ورودی دستی `daap_start_url` دارد و پس از Build موفق، APK آزمایشی را به‌صورت Artifact نگهداری می‌کند.
 
-```kotlin
-webView.addJavascriptInterface(
-    DaapInkJavascriptBridge(activity, webView),
-    "DAAPNativeInk"
-)
-```
+تا زمانی که سایت DAAP روی HTTPS مستقر نشده و نشانی واقعی به Build داده نشده، APK فقط پوسته تنظیمات را نشان می‌دهد و نسخه قابل استفاده نهایی محسوب نمی‌شود.
 
-6. دارنده WebView باید محتوای بسته‌شده و محلی داپ را بارگذاری کند؛ این پل را در WebView عمومی یا صفحه‌ای که می‌تواند به دامنه نامطمئن هدایت شود فعال نکنید.
-7. مدل `fa` و `en-US` برای نخستین بار هنگام نیاز دانلود می‌شود. پس از دانلود می‌توان دستگاه را آفلاین کرد و تشخیص را آزمایش کرد.
+### وضعیت OCR Android
+
+- پل WebView به قرارداد `recognize-ink` برنامه متصل شده است.
+- زبان فارسی و انگلیسی آمریکا پشتیبانی می‌شوند.
+- مدل هر زبان به‌صورت مجزا و در اولین استفاده دریافت می‌شود.
+- پس از دریافت مدل، تشخیص دست‌خط روی دستگاه انجام می‌شود.
+- متن تشخیص‌شده در `transcriptionText` ذخیره می‌شود و مسیرهای اصلی دست‌نویس بازنویسی نمی‌شوند.
+
+**محدودیت آزمون:** Build خودکار Android در CI انجام می‌شود؛ آزمون نصب، کارایی و دقت واقعی OCR روی Samsung A07 با Android 16 هنوز انجام نشده و باید پس از تنظیم نشانی سایت انجام شود.
 
 ## iOS
 
@@ -56,7 +85,7 @@ window.DAAPNativeInk = {
 
 در Swift، پیام `WKScriptMessage.body` را به‌عنوان رشته JSON دریافت کنید، همان فیلدهای قرارداد را اعتبارسنجی کنید، با SDK رسمی ML Kit تشخیص را انجام دهید و پاسخ را با رویداد `daap:ink-recognition-result` به WebView برگردانید. این قطعه کد عمداً به‌عنوان دستور اتصال است؛ پروژه کامل Xcode یا کد Swift کامپایل‌شده در این بسته وجود ندارد.
 
-این پروژه هنوز یک اپ بومی Xcode/Android Studio نیست؛ فایل‌های این پوشه راهنمای پل و نمونه Android هستند، نه خروجی APK/IPA آماده انتشار.
+بخش Android اکنون پروژه میزبان قابل Build در `native/android-app` دارد، اما تا زمان استقرار سایت HTTPS و تعیین `daapStartUrl`، فایل APK خروجی فقط برای بررسی کامپایل مناسب است. پروژه iOS/Xcode و فایل IPA در این مخزن وجود ندارد.
 
 ## قرارداد پیام
 

@@ -12,3 +12,12 @@ out
 # Local secrets for DAAP cloud services
 .env.local
 .env.*.local
+
+# Android Studio / Gradle local state and build outputs
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
