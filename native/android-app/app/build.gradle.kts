@@ -32,7 +32,7 @@ android {
         buildConfigField("String", "DAAP_START_URL", "\"$escapedStartUrl\"")
     }
 
-    sourceSets.getByName("main").res.srcDir(daapOriginalLogoRes)
+    sourceSets.getByName("main").res.srcDir(daapOriginalLogoRes.get().asFile)
 
     buildFeatures {
         buildConfig = true
