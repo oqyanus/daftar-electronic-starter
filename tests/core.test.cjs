@@ -9,6 +9,7 @@ const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/pa
 const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
 const { createInkRecognitionRequest, validateNativeInkResult } = require('../.test-build/ink-recognition.js');
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
+const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 
 
 test('admin plan price validation preserves decimal strings and rejects unsafe precision', () => {
@@ -51,6 +52,73 @@ test('admin plan pricing writes are admin-guarded and use the unique plan-curren
   assert.match(panel, /updatePlan/);
   assert.match(panel, /data\.currencies\.map/);
   assert.match(panels, /from\(currencies\)/);
+});
+
+
+test('currency validation normalizes codes and enforces safe metadata limits', () => {
+  assert.deepEqual(parseCurrencyInput({
+    code: ' irr ', name: 'ریال ایران', symbol: 'ریال', kind: 'fiat', decimalPlaces: 0,
+  }), { code: 'IRR', name: 'ریال ایران', symbol: 'ریال', kind: 'fiat', decimalPlaces: 0 });
+  assert.deepEqual(parseCurrencyInput({
+    code: 'usdt', name: 'Tether USD', symbol: 'USDT', kind: 'crypto', decimalPlaces: 6,
+  }), { code: 'USDT', name: 'Tether USD', symbol: 'USDT', kind: 'crypto', decimalPlaces: 6 });
+  for (const value of [
+    { code: 'US', name: 'Dollar', symbol: '$', kind: 'fiat', decimalPlaces: 2 },
+    { code: 'USDT', name: 'x'.repeat(81), symbol: '$', kind: 'fiat', decimalPlaces: 2 },
+    { code: 'USDT', name: 'Tether', symbol: '$'.repeat(13), kind: 'crypto', decimalPlaces: 2 },
+    { code: 'USDT', name: 'Tether', symbol: '$', kind: 'other', decimalPlaces: 2 },
+    { code: 'USDT', name: 'Tether', symbol: '$', kind: 'crypto', decimalPlaces: 13 },
+    { code: 'USDT', name: 'Tether', symbol: '$', kind: 'crypto', decimalPlaces: 2.5 },
+  ]) assert.equal(parseCurrencyInput(value), null);
+  assert.equal(parseCurrencyInput(null), null);
+});
+
+test('exchange rates preserve decimal strings and reject invalid precision, zero and same-currency pairs', () => {
+  assert.deepEqual(parseExchangeRateInput({
+    baseCurrencyCode: ' irr ', quoteCurrencyCode: 'usdt', rate: '42000.1234567890',
+  }), { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USDT', rate: '42000.1234567890' });
+  assert.deepEqual(parseExchangeRateInput({
+    baseCurrencyCode: 'USD', quoteCurrencyCode: 'EUR', rate: '0.91',
+  }), { baseCurrencyCode: 'USD', quoteCurrencyCode: 'EUR', rate: '0.91' });
+  for (const value of [
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'IRR', rate: '1' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USD', rate: '0' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USD', rate: '0.000000' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USD', rate: '-1' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USD', rate: '1.12345678901' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USD', rate: '100000000000000' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'USD', rate: '1e6' },
+    { baseCurrencyCode: 'IRR', quoteCurrencyCode: 'U', rate: '1' },
+  ]) assert.equal(parseExchangeRateInput(value), null);
+  assert.equal(parseExchangeRateInput(null), null);
+});
+
+test('currency and exchange-rate endpoints require admin access and preserve rate history', () => {
+  const createCurrency = fs.readFileSync(path.join(__dirname, '../app/api/admin/currencies/route.ts'), 'utf8');
+  const updateCurrency = fs.readFileSync(path.join(__dirname, '../app/api/admin/currencies/[code]/route.ts'), 'utf8');
+  const rates = fs.readFileSync(path.join(__dirname, '../app/api/admin/currency-rates/route.ts'), 'utf8');
+  const panels = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  for (const route of [createCurrency, updateCurrency, rates]) {
+    assert.match(route, /getPanelActor\(\)/);
+    assert.match(route, /isPanelAdmin\(\)/);
+    assert.match(route, /writePanelAudit/);
+  }
+  assert.match(createCurrency, /parseCurrencyInput/);
+  assert.match(updateCurrency, /code === 'IRR'/);
+  assert.match(updateCurrency, /currencyExchangeRates/);
+  assert.match(rates, /parseExchangeRateInput/);
+  assert.match(rates, /eq\(currencies\.enabled, true\)/);
+  assert.match(rates, /set\(\{ enabled: false \}\)/);
+  assert.match(rates, /source: 'admin'/);
+  assert.match(panels, /currencyExchangeRates/);
+  assert.match(panels, /orderBy\(desc\(currencyExchangeRates\.validAt\)\)/);
+  assert.match(dashboard, /ارزها و نرخ‌ها/);
+  assert.match(dashboard, /createCurrency/);
+  assert.match(dashboard, /createExchangeRate/);
+  assert.match(dashboard, /data\.currencies\.filter\(currency=>currency\.enabled\)/);
+  assert.match(panels, /innerJoin\(currencies, eq\(planPrices\.currencyCode, currencies\.code\)\)/);
+  assert.match(panels, /eq\(currencies\.enabled, true\)/);
 });
 
 test('calculator respects precedence and Persian digits', () => {
