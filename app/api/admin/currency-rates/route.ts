@@ -18,9 +18,7 @@ export async function POST(request: Request) {
     const db = getDb();
     const enabledCurrencies = await db.select({ code: currencies.code })
       .from(currencies)
-      .where(and(
-        eq(currencies.enabled, true),
-      ));
+      .where(eq(currencies.enabled, true));
     const available = new Set(enabledCurrencies.map((item) => item.code));
     if (!available.has(input.baseCurrencyCode) || !available.has(input.quoteCurrencyCode)) {
       return NextResponse.json({ error: 'هر دو ارز باید در فهرست ارزهای فعال باشند.' }, { status: 400 });
