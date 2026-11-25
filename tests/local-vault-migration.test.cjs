@@ -87,7 +87,7 @@ test('legacy local records are copied, encrypted, verified, and never deleted or
     assert.ok(receipt.completedAt);
 
     db = await getLocalDB();
-    assert.equal(db.version, 4, 'migration must not upgrade the IndexedDB schema');
+    assert.equal(db.version, 5, 'encrypted migration must use the current IndexedDB schema without another upgrade');
     assert.deepEqual(await db.get('notebooks', notebook.id), notebook);
     assert.deepEqual(await db.get('pages', page.id), page);
     assert.deepEqual(await db.get('trash', trash.id), trash);
