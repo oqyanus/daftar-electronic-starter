@@ -22,7 +22,8 @@ export async function getAccountPanelData(userId: string) {
     db.select({ id: subscriptionPlans.id, code: subscriptionPlans.code, tier: subscriptionPlans.tier, title: subscriptionPlans.title, durationMonths: subscriptionPlans.durationMonths, durationDays: subscriptionPlans.durationDays, trialDays: subscriptionPlans.trialDays, features: subscriptionPlans.features, isNegotiable: subscriptionPlans.isNegotiable })
       .from(subscriptionPlans).where(eq(subscriptionPlans.enabled, true)).orderBy(subscriptionPlans.sortOrder).limit(50),
     db.select({ id: planPrices.id, planId: planPrices.planId, currencyCode: planPrices.currencyCode, amount: planPrices.amount })
-      .from(planPrices).where(eq(planPrices.enabled, true)).limit(100),
+      .from(planPrices).innerJoin(currencies, eq(planPrices.currencyCode, currencies.code))
+      .where(and(eq(planPrices.enabled, true), eq(currencies.enabled, true))).limit(100),
   ]);
   const activeSubscriptions = subs.filter((x) => x.status === 'active').length;
   const pendingPayments = payments.filter((x) => x.status === 'pending').length;
