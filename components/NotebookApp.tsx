@@ -1024,23 +1024,51 @@ export default function NotebookApp() {
   async function exportCurrentDocx() {
     if (!activeNotebook) return;
     try {
-      if (activePage) await flushPage(activePage);
+      const currentPage = activePageRef.current;
+      if (currentPage) await flushPage(currentPage);
+      const exportPages = await listPages(activeNotebook.id);
       setStatus('در حال ساخت فایل استاندارد DOCX…');
-      const result = await createNotebookDocx(activeNotebook, pages, calendarType);
-      setStatus(`فایل DOCX استاندارد ساخته شد؛ ${result.images} تصویر در سند قرار گرفت`);
+      const result = await createNotebookDocx(activeNotebook, exportPages, calendarType);
+      setStatus(`فایل DOCX استاندارد ساخته شد؛ ${exportPages.length} صفحه و ${result.images} تصویر در سند قرار گرفت`);
     } catch (error) {
       setStatus(error instanceof Error ? `ساخت DOCX انجام نشد: ${error.message}` : 'ساخت فایل DOCX ناموفق بود');
     }
   }
 
-  function printCurrentNotebook() {
+  async function printCurrentNotebook() {
     if (!activeNotebook) return;
+    // Open synchronously from the click handler so the browser does not block
+    // the print window while the latest page is flushed from the editor.
     const printWindow = window.open('', '_blank');
     if (!printWindow) { setStatus('پنجره چاپ مسدود شد؛ اجازه بازشدن پنجره جدید را بدهید'); return; }
-    printWindow.document.open();
-    printWindow.document.write(createNotebookHtml(activeNotebook, pages, calendarType));
-    printWindow.document.close();
-    printWindow.setTimeout(() => { printWindow.focus(); printWindow.print(); }, 400);
+    try {
+      const currentPage = activePageRef.current;
+      if (currentPage) await flushPage(currentPage);
+      const exportPages = await listPages(activeNotebook.id);
+      printWindow.document.open();
+      printWindow.document.write(createNotebookHtml(activeNotebook, exportPages, calendarType));
+      printWindow.document.close();
+
+      const imageReady = Array.from(printWindow.document.images).map((image) => {
+        if (image.complete) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          const done = () => resolve();
+          image.addEventListener('load', done, { once: true });
+          image.addEventListener('error', done, { once: true });
+        });
+      });
+      await Promise.all(imageReady);
+      if (printWindow.document.fonts?.ready) await printWindow.document.fonts.ready;
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+      if (!printWindow.closed) {
+        printWindow.focus();
+        printWindow.print();
+        setStatus(`نسخه چاپی ${exportPages.length} صفحه آماده شد؛ برای PDF گزینه «ذخیره به‌صورت PDF» را انتخاب کنید.`);
+      }
+    } catch (error) {
+      if (!printWindow.closed) printWindow.close();
+      setStatus(error instanceof Error ? `آماده‌سازی چاپ انجام نشد: ${error.message}` : 'آماده‌سازی چاپ یا PDF ناموفق بود');
+    }
   }
 
   function pointFromEvent(event: ReactPointerEvent<SVGSVGElement>): InkPoint {
