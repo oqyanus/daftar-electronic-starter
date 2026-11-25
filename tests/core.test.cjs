@@ -11,6 +11,9 @@ const { createInkRecognitionRequest, validateNativeInkResult } = require('../.te
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
+const { normalizeImportPhone, validateBulkImportRows } = require('../.test-build/server/bulk-import-validation.js');
+const { validateXlsxZipArchive } = require('../.test-build/xlsx-import.js');
+const { zipSync, strToU8 } = require('fflate');
 
 
 test('admin plan price validation preserves decimal strings and rejects unsafe precision', () => {
@@ -172,6 +175,68 @@ test('payment provider catalog endpoints are admin-guarded and do not accept sec
   assert.match(dashboard, /createPaymentProvider/);
   assert.match(dashboard, /supportedCurrencies/);
   assert.match(dashboard, /کلید خصوصی، رمز درگاه و توکن/);
+});
+
+
+test('bulk import phone normalization supports Iranian digits and E.164 without guessing malformed values', () => {
+  assert.equal(normalizeImportPhone('09121234567'), '+989121234567');
+  assert.equal(normalizeImportPhone('۹۱۲۱۲۳۴۵۶۷'), '+989121234567');
+  assert.equal(normalizeImportPhone('۰۰۹۸۹۱۲۱۲۳۴۵۶۷'), '+989121234567');
+  assert.equal(normalizeImportPhone('+44 7911 123456'), '+447911123456');
+  assert.equal(normalizeImportPhone('0912ABC4567'), null);
+  assert.equal(normalizeImportPhone('12345'), null);
+  assert.equal(normalizeImportPhone(null), null);
+});
+
+test('bulk import row validation detects invalid data and duplicate phones or emails inside a file', () => {
+  const rows = validateBulkImportRows([
+    { name: 'کاربر اول', mobile: '09121234567', email: 'one@example.com', rowNumber: 4 },
+    { name: 'کاربر دوم', mobile: '۰۹۱۲۱۲۳۴۵۶۷', email: 'two@example.com', rowNumber: 8 },
+    { name: 'کاربر سوم', mobile: '09351234567', email: 'one@example.com' },
+    { name: 'الف', mobile: 'نامعتبر' },
+    { name: 'کاربر چهارم', mobile: '09351234568', email: 'bad email' },
+  ]);
+  assert.equal(rows[0].status, 'ready');
+  assert.equal(rows[0].phoneNumber, '+989121234567');
+  assert.equal(rows[0].rowNumber, 4);
+  assert.equal(rows[1].status, 'duplicate');
+  assert.match(rows[1].issues.join(' '), /شماره موبایل در همین فایل تکراری است/);
+  assert.equal(rows[2].status, 'duplicate');
+  assert.match(rows[2].issues.join(' '), /ایمیل در همین فایل تکراری است/);
+  assert.equal(rows[3].status, 'invalid');
+  assert.equal(rows[4].status, 'invalid');
+  assert.throws(() => validateBulkImportRows([]), /بین ۱ تا ۱۰۰۰/);
+  assert.throws(() => validateBulkImportRows(Array(1001).fill({ name: 'کاربر', mobile: '09121234567' })), /بین ۱ تا ۱۰۰۰/);
+});
+
+test('XLSX ZIP preflight accepts a small archive and rejects unsafe paths or malformed ZIP bytes', () => {
+  const safe = zipSync({
+    'xl/workbook.xml': strToU8('<workbook/>'),
+    'xl/worksheets/sheet1.xml': strToU8('<worksheet/>'),
+  });
+  assert.doesNotThrow(() => validateXlsxZipArchive(safe));
+  const traversal = zipSync({ '../outside.xml': strToU8('not allowed') });
+  assert.throws(() => validateXlsxZipArchive(traversal), /مسیر یکی از فایل‌های داخلی/);
+  assert.throws(() => validateXlsxZipArchive(strToU8('not a zip')), /فایل انتخاب‌شده/);
+});
+
+test('bulk import preview is admin-only and records aggregate counts without creating users or storing rows', () => {
+  const route = fs.readFileSync(path.join(__dirname, '../app/api/admin/imports/preview/route.ts'), 'utf8');
+  const panel = fs.readFileSync(path.join(__dirname, '../components/AdminBulkImport.tsx'), 'utf8');
+  const adminPage = fs.readFileSync(path.join(__dirname, '../app/admin/page.tsx'), 'utf8');
+  assert.match(route, /getPanelActor\(\)/);
+  assert.match(route, /isPanelAdmin\(\)/);
+  assert.match(route, /validateBulkImportRows/);
+  assert.match(route, /status: 'previewed'/);
+  assert.match(route, /createdCount: 0/);
+  assert.match(route, /accountCreationImplemented: false/);
+  assert.match(route, /canCreateAccounts: false/);
+  assert.match(route, /writePanelAudit/);
+  assert.doesNotMatch(route, /db\.insert\(user\)/);
+  assert.match(panel, /parseXlsxImportFile/);
+  assert.match(panel, /\.xlsx/);
+  assert.match(panel, /هیچ حسابی ایجاد نمی‌کند/);
+  assert.match(adminPage, /getCloudConfigStatus\(\)\.smsDeliveryConfigured/);
 });
 
 test('calculator respects precedence and Persian digits', () => {
