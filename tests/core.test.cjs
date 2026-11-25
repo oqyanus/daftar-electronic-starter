@@ -8,6 +8,50 @@ const { composeInlineContent, imageToken, plainTextFromInlineContent, splitInlin
 const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/page-styles.js');
 const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
 const { createInkRecognitionRequest, validateNativeInkResult } = require('../.test-build/ink-recognition.js');
+const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
+
+
+test('admin plan price validation preserves decimal strings and rejects unsafe precision', () => {
+  assert.deepEqual(parsePlanPriceInput({ currencyCode: ' irr ', amount: '1250000' }), {
+    currencyCode: 'IRR', amount: '1250000',
+  });
+  assert.deepEqual(parsePlanPriceInput({ currencyCode: 'usdt', amount: '12.345678' }), {
+    currencyCode: 'USDT', amount: '12.345678',
+  });
+  assert.deepEqual(parsePlanPriceInput({ currencyCode: 'irt', amount: '0' }), {
+    currencyCode: 'IRT', amount: '0',
+  });
+  for (const value of [
+    { currencyCode: 'USDT', amount: '-1' },
+    { currencyCode: 'USDT', amount: '1.1234567' },
+    { currencyCode: 'USDT', amount: '100000000000000' },
+    { currencyCode: 'U', amount: '1' },
+    { currencyCode: 'USDT', amount: '1e6' },
+    { currencyCode: 'USDT', amount: '1,000' },
+  ]) {
+    assert.equal(parsePlanPriceInput(value), null);
+  }
+  assert.equal(parsePlanPriceInput(null), null);
+});
+
+test('admin plan pricing writes are admin-guarded and use the unique plan-currency key', () => {
+  const priceRoute = fs.readFileSync(path.join(__dirname, '../app/api/admin/plans/[id]/prices/route.ts'), 'utf8');
+  const planRoute = fs.readFileSync(path.join(__dirname, '../app/api/admin/plans/[id]/route.ts'), 'utf8');
+  const panel = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  const panels = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  assert.match(priceRoute, /getPanelActor\(\)/);
+  assert.match(priceRoute, /isPanelAdmin\(\)/);
+  assert.match(priceRoute, /parsePlanPriceInput/);
+  assert.match(priceRoute, /onConflictDoUpdate/);
+  assert.match(priceRoute, /planPrices\.planId, planPrices\.currencyCode/);
+  assert.match(planRoute, /isPanelAdmin\(\)/);
+  assert.match(planRoute, /durationDays/);
+  assert.match(planRoute, /features/);
+  assert.match(panel, /savePlanPrice/);
+  assert.match(panel, /updatePlan/);
+  assert.match(panel, /data\.currencies\.map/);
+  assert.match(panels, /from\(currencies\)/);
+});
 
 test('calculator respects precedence and Persian digits', () => {
   assert.equal(evaluateExpression('۱۲۵ + ۷۵ × ۳'), 350);
