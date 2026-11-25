@@ -17,7 +17,7 @@ const MAX_EXECUTION_ROWS = 100;
 function safeFileName(value: unknown): string {
   if (typeof value !== 'string') return 'daap-import.xlsx';
   const leaf = value.trim().split(/[\\/]/).pop() || '';
-  const cleaned = leaf.replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, 120);
+  const cleaned = leaf.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120);
   return cleaned.toLowerCase().endsWith('.xlsx') ? cleaned : 'daap-import.xlsx';
 }
 
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
       .map((row) => row.email?.toLowerCase())
       .filter((email): email is string => Boolean(email)))];
     const candidateLoginEmails = [...new Set(readyRows.map((row) =>
-      `phone-${(row.phoneNumber as string).replace(/\\D/g, '')}@phone.daap.invalid`.toLowerCase()
+      `phone-${(row.phoneNumber as string).replace(/\D/g, '')}@phone.daap.invalid`.toLowerCase()
     ))];
 
     const [existingPhoneRows, existingContactEmails, existingLoginEmails] = await Promise.all([
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const loginEmail = `phone-${phoneNumber.replace(/\\D/g, '')}@phone.daap.invalid`.toLowerCase();
+      const loginEmail = `phone-${phoneNumber.replace(/\D/g, '')}@phone.daap.invalid`.toLowerCase();
       const contactEmail = row.email?.toLowerCase() || null;
       if (existingLoginEmailSet.has(loginEmail) || (contactEmail && existingContactEmailSet.has(contactEmail))) {
         skippedCount += 1;
