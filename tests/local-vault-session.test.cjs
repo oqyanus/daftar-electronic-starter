@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const {
   activateLocalVaultSession,
@@ -38,7 +40,9 @@ test('vault session locks on inactivity and when the document becomes hidden', a
   const timers = new Map();
   let nextTimerId = 1;
   let visibilityState = 'visible';
+  const storageWrites = [];
   global.window = {
+    localStorage: { setItem: (key, value) => storageWrites.push([key, value]) },
     addEventListener: (name, fn) => {
       if (!listeners.has(name)) listeners.set(name, new Set());
       listeners.get(name).add(fn);
@@ -81,17 +85,28 @@ test('vault session locks on inactivity and when the document becomes hidden', a
     assert.equal(isLocalVaultSessionUnlocked(), false);
     assert.equal(notifications, 1);
     assert.equal(timers.size, 0);
+    assert.equal(storageWrites.length, 1);
+    assert.equal(storageWrites[0][0], 'daap:local-vault-lock-signal-v1');
+
+    // A lock signal from another same-origin tab clears this tab without rebroadcasting.
+    activateLocalVaultSession(key);
+    const crossTabStorageHandler = [...(listeners.get('storage') ?? [])][0];
+    assert.equal(typeof crossTabStorageHandler, 'function');
+    crossTabStorageHandler({ key: 'daap:local-vault-lock-signal-v1', newValue: 'remote-lock', type: 'storage' });
+    assert.equal(isLocalVaultSessionUnlocked(), false);
+    assert.equal(notifications, 2);
+    assert.equal(storageWrites.length, 1);
 
     activateLocalVaultSession(key);
     visibilityState = 'hidden';
     for (const listener of listeners.get('document:visibilitychange') ?? []) listener(new Event('visibilitychange'));
     assert.equal(isLocalVaultSessionUnlocked(), false);
-    assert.equal(notifications, 2);
+    assert.equal(notifications, 3);
 
     unsubscribe();
     activateLocalVaultSession(key);
     lockLocalVaultSession();
-    assert.equal(notifications, 2);
+    assert.equal(notifications, 3);
   } finally {
     lockLocalVaultSession();
     if (previousWindow === undefined) delete global.window;
@@ -99,4 +114,14 @@ test('vault session locks on inactivity and when the document becomes hidden', a
     if (previousDocument === undefined) delete global.document;
     else global.document = previousDocument;
   }
+});
+
+
+test('local account logout is broadcast to same-origin tabs without treating the signal as a token', () => {
+  const auth = fs.readFileSync(path.join(__dirname, '../components/LocalAuthGate.tsx'), 'utf8');
+  assert.match(auth, /AUTH_LOGOUT_SIGNAL_KEY/);
+  assert.match(auth, /window\.addEventListener\('storage', handleStorage\)/);
+  assert.match(auth, /event\.key === AUTH_LOGOUT_SIGNAL_KEY && event\.newValue/);
+  assert.match(auth, /endSession\(false\)/);
+  assert.match(auth, /lockLocalVaultSession\(\)/);
 });
