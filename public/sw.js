@@ -1,7 +1,20 @@
 const CACHE_PREFIX = 'daftar-';
-const CACHE_NAME = 'daftar-shell-v25';
+const CACHE_NAME = 'daftar-shell-v26';
 const APP_ROOT = '/';
 const OFFLINE_FALLBACK = '/offline.html';
+
+async function precacheOptionalAsset(cache, assetUrl) {
+  try {
+    const response = await fetch(assetUrl, { cache: 'reload', credentials: 'same-origin' });
+    if (response.ok && response.type === 'basic') {
+      await cache.put(assetUrl, response.clone());
+      return true;
+    }
+  } catch (error) {
+    console.warn('[DAAP SW] Optional asset was not precached:', assetUrl, error);
+  }
+  return false;
+}
 
 async function cacheHtmlAssets(htmlResponse, cache) {
   try {
@@ -36,12 +49,14 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    // Always keep a simple offline fallback, even if the app page is unavailable.
+    // The offline fallback is essential for installation; optional assets must
+    // never prevent the worker from installing on a restricted/slow connection.
     await cache.add(OFFLINE_FALLBACK);
-    // Keep the approved brand mark available on the offline fallback screen.
-    await cache.add("/daap-logo.png").catch(() => undefined);
-    // Keep the DOCX unzip engine available for offline imports after first install.
-    await cache.add('/vendor/jszip.min.js');
+    await Promise.all([
+      precacheOptionalAsset(cache, '/daap-logo.png'),
+      // DOCX import can load this later when online if initial precaching fails.
+      precacheOptionalAsset(cache, '/vendor/jszip.min.js'),
+    ]);
 
     // Cache the app document and its Next.js build assets on first online install.
     try {
