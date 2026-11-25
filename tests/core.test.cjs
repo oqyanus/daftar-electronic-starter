@@ -117,8 +117,9 @@ test('mobile royal-blue theme, dark history controls and smaller active-book ico
   assert.match(css, /@media\s*\(max-width:\s*850px\)[\s\S]*?background:\s*#061a38\s*!important/s);
   assert.match(css, /\.page-actions \.history-toolbar-button[\s\S]*?background:\s*linear-gradient\(145deg,\s*#174b80,\s*#071f44\)\s*!important/s);
   assert.match(css, /\.notebook-card\.selected \.notebook-cover-emblem[\s\S]*?color:\s*#075b35\s*!important/s);
-  assert.match(app, /notebook-cover-emblem"><NotebookIcon size=\{17\}/);
-  assert.match(css, /\.notebook-cover-emblem svg \{ width: 17px !important; height: 17px !important; \}/);
+  assert.match(app, /notebook-cover-center"><img className="notebook-cover-logo"/);
+  assert.doesNotMatch(app, /notebook-cover-emblem"><NotebookIcon/);
+  assert.match(css, /\.notebook-cover-center > \.notebook-cover-logo[\s\S]*?margin:0 auto 2px/);
 });
 
 
