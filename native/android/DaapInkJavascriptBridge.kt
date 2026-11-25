@@ -1,9 +1,8 @@
 package ir.daap.app
 
 import android.app.Activity
-import android.webkit.JavascriptInterface
+import android.net.Uri
 import android.webkit.WebView
-import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognition
@@ -23,12 +22,14 @@ import org.json.JSONObject
  */
 class DaapInkJavascriptBridge(
     private val activity: Activity,
-    private val webView: WebView
+    private val webView: WebView,
+    private val trustedOrigin: Uri
 ) {
+    @Volatile private var closed = false
     private val modelManager = RemoteModelManager.getInstance()
 
-    @JavascriptInterface
-    fun postMessage(rawMessage: String) {
+    fun postMessage(rawMessage: String, sourceOrigin: Uri, isMainFrame: Boolean) {
+        if (closed || !isMainFrame || !isSameOrigin(sourceOrigin, trustedOrigin)) return
         var requestId = ""
         var pageId = ""
         var language = "fa"
@@ -47,7 +48,12 @@ class DaapInkJavascriptBridge(
             for (lineIndex in 0 until lines.length()) {
                 val line = lines.getJSONObject(lineIndex)
                 val area = line.optJSONObject("writingArea") ?: JSONObject()
-                require(area.optDouble("width", 0.0) > 0 && area.optDouble("height", 0.0) > 0) {
+                val areaWidth = area.optDouble("width", Double.NaN)
+                val areaHeight = area.optDouble("height", Double.NaN)
+                require(
+                    areaWidth.isFinite() && areaHeight.isFinite()
+                        && areaWidth in 1.0..1000.0 && areaHeight in 1.0..1414.0
+                ) {
                     "ابعاد ناحیه نوشتن معتبر نیست."
                 }
                 val strokes = line.optJSONArray("strokes") ?: JSONArray()
@@ -61,7 +67,10 @@ class DaapInkJavascriptBridge(
                         val x = point.optDouble("x", Double.NaN)
                         val y = point.optDouble("y", Double.NaN)
                         val t = point.optLong("t", -1L)
-                        require(x.isFinite() && y.isFinite() && t >= 0L) { "مختصات یکی از نقاط دست‌نویسی نامعتبر است." }
+                        require(
+                            x.isFinite() && y.isFinite() && x in 0.0..1000.0
+                                && y in 0.0..1414.0 && t in 0L..MAX_POINT_TIME_MS
+                        ) { "مختصات یا زمان یکی از نقاط دست‌نویسی نامعتبر است." }
                     }
                 }
             }
@@ -161,6 +170,22 @@ class DaapInkJavascriptBridge(
         }
     }
 
+    fun close() {
+        closed = true
+    }
+
+    private fun isSameOrigin(first: Uri, second: Uri): Boolean {
+        fun normalizedPort(uri: Uri): Int = when {
+            uri.port != -1 -> uri.port
+            uri.scheme.equals("https", ignoreCase = true) -> 443
+            uri.scheme.equals("http", ignoreCase = true) -> 80
+            else -> -1
+        }
+        return first.scheme.equals(second.scheme, ignoreCase = true)
+            && first.host.equals(second.host, ignoreCase = true)
+            && normalizedPort(first) == normalizedPort(second)
+    }
+
     private fun sendResult(
         requestId: String,
         pageId: String,
@@ -170,6 +195,7 @@ class DaapInkJavascriptBridge(
         error: String? = null,
         engine: String? = null
     ) {
+        if (closed) return
         val response = JSONObject()
             .put("type", "daap:ink-recognition-result")
             .put("requestId", requestId)
@@ -181,6 +207,7 @@ class DaapInkJavascriptBridge(
         if (engine != null) response.put("engine", engine)
         val encoded = JSONObject.quote(response.toString())
         activity.runOnUiThread {
+            if (!closed && !webView.isAttachedToWindow) return@runOnUiThread
             webView.evaluateJavascript(
                 "window.dispatchEvent(new CustomEvent('daap:ink-recognition-result',{detail:JSON.parse($encoded)}));",
                 null
@@ -193,6 +220,7 @@ class DaapInkJavascriptBridge(
         const val MAX_LINES = 80
         const val MAX_STROKES = 1_200
         const val MAX_POINTS = 25_000
+        const val MAX_POINT_TIME_MS = 3_600_000L
     }
 
 }
