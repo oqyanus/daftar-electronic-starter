@@ -963,3 +963,49 @@ test('empty rich editor content is exported as intentionally empty, not replaced
   assert.match(docxExporter, /normalizeExportInkStroke/);
   assert.match(docxExporter, /w:type="page"/);
 });
+
+
+test('PWA service worker keeps the offline fallback mandatory and optional assets non-blocking', () => {
+  const worker = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  const registration = fs.readFileSync(path.join(__dirname, '../app/ServiceWorkerRegister.tsx'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/manifest.webmanifest'), 'utf8'));
+  const installStart = worker.indexOf("self.addEventListener('install'");
+  const activateStart = worker.indexOf("self.addEventListener('activate'");
+  const fetchStart = worker.indexOf("self.addEventListener('fetch'");
+  const installSection = worker.slice(installStart, activateStart);
+  const fetchSection = worker.slice(fetchStart);
+
+  assert.match(worker, /const CACHE_NAME = 'daftar-shell-v26'/);
+  assert.match(installSection, /await cache\.add\(OFFLINE_FALLBACK\)/);
+  assert.match(installSection, /precacheOptionalAsset\(cache, '\/daap-logo\.png'\)/);
+  assert.match(installSection, /precacheOptionalAsset\(cache, '\/vendor\/jszip\.min\.js'\)/);
+  assert.doesNotMatch(installSection, /await cache\.add\('\/vendor\/jszip\.min\.js'\)/);
+  assert.match(worker, /async function precacheOptionalAsset/);
+  assert.match(worker, /await cache\.put\(assetUrl, response\.clone\(\)\)/);
+  assert.match(worker, /await self\.skipWaiting\(\)/);
+  assert.match(worker, /await self\.clients\.claim\(\)/);
+  assert.match(worker, /key\.startsWith\(CACHE_PREFIX\) && key !== CACHE_NAME/);
+
+  assert.match(fetchSection, /if \(request\.mode === 'navigate'\)/);
+  assert.match(fetchSection, /const response = await fetch\(request\)/);
+  assert.match(fetchSection, /cache\.match\(request\)[\s\S]*cache\.match\(APP_ROOT\)[\s\S]*cache\.match\(OFFLINE_FALLBACK\)/);
+  assert.match(fetchSection, /url\.searchParams\.has\('_rsc'\)/);
+  assert.match(fetchSection, /url\.pathname\.startsWith\('\/_next\/static\/'\)/);
+
+  assert.match(registration, /process\.env\.NODE_ENV === 'development'/);
+  assert.match(registration, /registration\.unregister\(\)/);
+  assert.match(registration, /register\('\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)/);
+  assert.match(manifest, /"start_url": "\/"/);
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'));
+  assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512'));
+});
+
+test('PWA install guide explains first online cache fill and device-local storage boundary', () => {
+  const guide = fs.readFileSync(path.join(__dirname, '../docs/INSTALL-PWA-FA.md'), 'utf8');
+  const worker = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  assert.match(guide, /اولین بارگذاری آنلاین/);
+  assert.match(guide, /IndexedDB/);
+  assert.match(guide, /همگام‌سازی ابری ایجاد نمی‌کند/);
+  assert.match(worker, /OFFLINE_FALLBACK = '\/offline\.html'/);
+});
