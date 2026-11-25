@@ -37,7 +37,7 @@ function renderInlineContent(page: NotebookPage) {
     const image = imageMap.get(match[1]);
     if (image && isSafeEmbeddedImageDataUrl(image.dataUrl)) {
       const width = normalizeExportImageWidth(image.widthPercent);
-      result += `<figure class="inline-image" style="width:${width}%"><img src="${image.dataUrl}" alt="${escapeHtml(image.name)}"><figcaption>${escapeHtml(image.name)}</figcaption></figure>`;
+      result += `<figure class="inline-image" style="width:${width}%"><img src="${image.dataUrl}" alt="${escapeHtml(typeof image.name === 'string' ? image.name.slice(0, 200) : 'تصویر')}"><figcaption>${escapeHtml(typeof image.name === 'string' ? image.name.slice(0, 200) : 'تصویر')}</figcaption></figure>`;
       used.add(image.id);
     }
     last = match.index + match[0].length;
