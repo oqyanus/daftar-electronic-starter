@@ -623,7 +623,7 @@ test('approved DAAP logo is used on notebook covers, the open notebook header, a
   assert.match(admin, /src="\/daap-logo\.png"/);
   assert.match(css, /\.notebook-cover-logo\s*\{/);
   assert.match(css, /\.editor-brand-logo\s*\{/);
-  assert.match(sw, /daftar-shell-v25/);
+  assert.match(sw, /daftar-shell-v26/);
   assert.match(sw, /url\.pathname === '\/daap-logo\.png'/);
   assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });
@@ -995,7 +995,7 @@ test('PWA service worker keeps the offline fallback mandatory and optional asset
   assert.match(registration, /process\.env\.NODE_ENV === 'development'/);
   assert.match(registration, /registration\.unregister\(\)/);
   assert.match(registration, /register\('\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)/);
-  assert.match(manifest, /"start_url": "\/"/);
+  assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'standalone');
   assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'));
   assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512'));
