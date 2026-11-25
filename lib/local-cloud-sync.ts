@@ -343,6 +343,7 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
   let pulled = 0;
   let pushed = 0;
   let conflicts = 0;
+  let writeConflicts = 0;
   try {
     const initialMetadata = await readMetadata(db);
     if (!initialMetadata.enabled) throw new Error('همگام‌سازی ابری هنوز فعال نشده است؛ ابتدا آن را فعال کن.');
@@ -409,7 +410,7 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (response.status === 409) { conflicts += 1; continue; }
+      if (response.status === 409) { writeConflicts += 1; continue; }
       if (!response.ok) {
         const code = await readErrorCode(response);
         throw new Error(httpErrorMessage(response.status, code));
@@ -435,6 +436,43 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
       }
       await tx.done;
       pushed += 1;
+    }
+
+    // A 409 means another device changed the document after our first pull.
+    // Pull once more from the checkpoint so the latest ciphertext is recorded as
+    // a conflict immediately instead of leaving an unexplained queued write.
+    if (writeConflicts > 0) {
+      let refreshCursor = cursor;
+      let completedRefresh = false;
+      for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
+        const url = `${API_PATH}?limit=${PAGE_SIZE}${refreshCursor ? `&cursor=${encodeURIComponent(refreshCursor)}` : ''}`;
+        const response = await fetcher(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) {
+          const code = await readErrorCode(response);
+          throw new Error(httpErrorMessage(response.status, code));
+        }
+        const data: unknown = await response.json();
+        if (!data || typeof data !== 'object' || !Array.isArray((data as CloudListResponse).items)
+          || ((data as CloudListResponse).nextCursor !== null && typeof (data as CloudListResponse).nextCursor !== 'string')
+          || ((data as CloudListResponse).checkpointCursor !== null && typeof (data as CloudListResponse).checkpointCursor !== 'string')) {
+          throw new Error('پاسخ صفحه‌بندی اسناد ابری معتبر نیست.');
+        }
+        const result = data as CloudListResponse;
+        for (const remote of result.items) {
+          if (!isValidRemoteDocument(remote)) throw new Error('ساختار یکی از سندهای دریافتی از سرور معتبر نیست.');
+          const outcome = await applyRemoteDocument(db, key, remote);
+          if (outcome === 'applied') pulled += 1;
+          if (outcome === 'conflict') conflicts += 1;
+        }
+        refreshCursor = result.nextCursor ?? result.checkpointCursor ?? refreshCursor;
+        const metadata = await readMetadata(db);
+        await db.put('cloudSyncMeta', { ...metadata, id: 'default', cursor: refreshCursor });
+        if (!result.nextCursor) { completedRefresh = true; break; }
+      }
+      if (!completedRefresh) throw new Error('بازخوانی تعارض‌های ابری از حد ایمن بیشتر شد؛ صف محلی محفوظ ماند.');
+      // Keep an explicit conflict count even if a server-side race is not visible
+      // in the follow-up page (for example, if the competing update was deleted).
+      if (conflicts === 0) conflicts = writeConflicts;
     }
 
     const lastSyncedAt = new Date().toISOString();
