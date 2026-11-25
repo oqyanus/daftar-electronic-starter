@@ -8,7 +8,7 @@ const { getLocalDB, saveNotebook, saveNotebookAndPages, listNotebooks } = requir
 const { encryptLocalRecord } = require('../.test-build/local-crypto.js');
 const { getLocalVaultSessionKey, lockLocalVaultSession } = require('../.test-build/local-vault-session.js');
 const { enableEncryptedLocalVaultPrimaryStorage } = require('../.test-build/local-vault-migration.js');
-const { enableLocalCloudSync, getLocalCloudSyncStatus, syncLocalCloudDocuments } = require('../.test-build/local-cloud-sync.js');
+const { enableLocalCloudSync, getLocalCloudSyncStatus, syncLocalCloudDocuments, resolveLocalCloudSyncConflict, listLocalCloudSyncConflicts } = require('../.test-build/local-cloud-sync.js');
 
 function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
@@ -90,6 +90,44 @@ test('cloud sync queues ciphertext only, pushes, pulls remote documents and pres
     assert.equal(conflictResult.queued, 1);
     assert.equal((await getLocalCloudSyncStatus()).conflicts, 1);
     assert.equal((await listNotebooks()).find((item) => item.id === notebook.id).title, 'LOCAL_NEWER_TITLE');
+    const conflictItems = await listLocalCloudSyncConflicts();
+    assert.equal(conflictItems.some((item) => item.clientDocumentId === `notebooks:${notebook.id}`), true);
+
+    // Choose the local copy: it remains encrypted and is queued against the
+    // exact server version that caused the conflict.
+    await resolveLocalCloudSyncConflict(`notebooks:${notebook.id}`, 'keep-local');
+    assert.equal((await getLocalCloudSyncStatus()).conflicts, 0);
+    assert.equal((await getLocalCloudSyncStatus()).queued, 1);
+    db = await getLocalDB();
+    const keptLocalQueue = await db.get('cloudSyncOutbox', `notebooks:${notebook.id}`);
+    assert.equal(keptLocalQueue.baseServerUpdatedAt, newerRemoteDocument.serverUpdatedAt);
+    assert.equal(keptLocalQueue.operation, 'upsert');
+    db.close();
+    db = undefined;
+
+    const resolvedPush = await syncLocalCloudDocuments(async (_input, init = {}) => {
+      if (init.method === 'PUT') return jsonResponse({ serverUpdatedAt: '2026-11-25 12:25:00.000001+00' });
+      return jsonResponse({ items: [], nextCursor: null, checkpointCursor: 'checkpoint-after-resolution' });
+    });
+    assert.equal(resolvedPush.pushed, 1);
+    assert.equal(resolvedPush.queued, 0);
+    assert.equal((await listNotebooks()).find((item) => item.id === notebook.id).title, 'LOCAL_NEWER_TITLE');
+
+    // A later conflict can explicitly accept the remote encrypted snapshot.
+    const localAgain = { ...notebook, title: 'LOCAL_BEFORE_REMOTE_ACCEPT', updatedAt: '2026-11-25T12:35:00.000Z' };
+    await saveNotebook(localAgain);
+    const remoteAgain = { ...notebook, title: 'REMOTE_ACCEPTED_TITLE', updatedAt: '2026-11-25T12:36:00.000Z' };
+    const remoteAgainEnvelope = await encryptLocalRecord(remoteAgain, key, { store: 'notebooks', id: remoteAgain.id });
+    const remoteAgainDocument = { ...newerRemoteDocument, encryptedPayload: JSON.stringify(remoteAgainEnvelope), clientUpdatedAt: remoteAgain.updatedAt, serverUpdatedAt: '2026-11-25 12:36:00.000001+00' };
+    const secondConflict = await syncLocalCloudDocuments(async (_input, init = {}) => {
+      assert.notEqual(init.method, 'PUT');
+      return jsonResponse({ items: [remoteAgainDocument], nextCursor: null, checkpointCursor: 'checkpoint-before-remote-accept' });
+    });
+    assert.equal(secondConflict.conflicts, 1);
+    await resolveLocalCloudSyncConflict(`notebooks:${notebook.id}`, 'use-remote');
+    assert.equal((await getLocalCloudSyncStatus()).conflicts, 0);
+    assert.equal((await getLocalCloudSyncStatus()).queued, 0);
+    assert.equal((await listNotebooks()).find((item) => item.id === notebook.id).title, 'REMOTE_ACCEPTED_TITLE');
 
     // If the server changes after the initial pull but before our PUT, the 409
     // path must immediately re-pull and persist the remote version as a conflict.
