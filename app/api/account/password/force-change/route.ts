@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getAuth, isCloudAuthConfigured } from '@/lib/server/auth';
 import { getDb } from '@/lib/server/db';
-import { auditLogs, user } from '@/lib/server/schema';
+import { account as authAccount, auditLogs, user } from '@/lib/server/schema';
 import { validatePasswordRotationPayload } from '@/lib/server/password-rotation';
 
 export const runtime = 'nodejs';
@@ -34,11 +34,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'ساختار درخواست تغییر رمز معتبر نیست.' }, { status: 400, headers: noStore });
   }
 
-  const validated = validatePasswordRotationPayload(body);
-  if (!validated.ok) {
-    return NextResponse.json({ error: validated.error }, { status: 400, headers: noStore });
-  }
-
   try {
     const requestHeaders = await headers();
     const auth = getAuth();
@@ -61,16 +56,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'برای این حساب تغییر اجباری رمز ثبت نشده است.' }, { status: 409, headers: noStore });
     }
 
-    // Better Auth verifies the current credential and revokes other active sessions.
-    await auth.api.changePassword({
-      body: {
-        currentPassword: validated.value.currentPassword,
-        newPassword: validated.value.newPassword,
-        revokeOtherSessions: true,
-      },
-      headers: requestHeaders,
-    });
-    credentialChanged = true;
+    const credentialRows = await getDb()
+      .select({ id: authAccount.id })
+      .from(authAccount)
+      .where(and(eq(authAccount.userId, sessionUserId), eq(authAccount.providerId, 'credential')))
+      .limit(1);
+    const requiresCurrentPassword = credentialRows.length > 0;
+    const validated = validatePasswordRotationPayload(body, requiresCurrentPassword);
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 400, headers: noStore });
+    }
+
+    if (requiresCurrentPassword) {
+      // Existing credential accounts must prove their temporary/current password.
+      await auth.api.changePassword({
+        body: {
+          currentPassword: validated.value.currentPassword!,
+          newPassword: validated.value.newPassword,
+          revokeOtherSessions: true,
+        },
+        headers: requestHeaders,
+      });
+      credentialChanged = true;
+    } else {
+      // Phone-OTP-only accounts have no previous password to prove. Their verified session
+      // authorizes setting the first credential; other sessions are then revoked.
+      await auth.api.setPassword({
+        body: { newPassword: validated.value.newPassword },
+        headers: requestHeaders,
+      });
+      credentialChanged = true;
+      await auth.api.revokeOtherSessions({ headers: requestHeaders });
+    }
 
     const db = getDb();
     await db.transaction(async (tx) => {
@@ -86,7 +103,7 @@ export async function POST(request: Request) {
         action: 'account.password_rotated',
         entityType: 'user',
         entityId: sessionUserId,
-        metadata: { forcedFirstLoginChange: true, otherSessionsRevoked: true },
+        metadata: { forcedFirstLoginChange: true, otherSessionsRevoked: true, method: requiresCurrentPassword ? 'change-password' : 'phone-otp-first-password' },
       });
     });
 

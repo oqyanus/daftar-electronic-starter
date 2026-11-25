@@ -22,13 +22,16 @@ try {
   const sql = await fs.readFile(sqlPath, 'utf8');
   const passwordRotationSqlPath = path.resolve('migrations/0002_force_password_change.sql');
   const passwordRotationSql = await fs.readFile(passwordRotationSqlPath, 'utf8');
+  const contactEmailSqlPath = path.resolve('migrations/0003_user_contact_email.sql');
+  const contactEmailSql = await fs.readFile(contactEmailSqlPath, 'utf8');
   await client.query('BEGIN');
   await client.query(sql);
   await client.query(passwordRotationSql);
+  await client.query(contactEmailSql);
   await client.query('COMMIT');
   console.log('مهاجرت پایگاه داده DAAP با موفقیت اجرا شد.');
   console.log('جداول هویت، سازمان، ارز، طرح، اشتراک، پرداخت، دستگاه، سند رمز‌شده و گزارش امنیتی آماده شدند.');
-  console.log('پرچم تغییر اجباری رمز اولیه نیز به‌صورت افزایشی اضافه شد؛ حساب‌های فعلی تغییر اجباری نمی‌گیرند.');
+  console.log('پرچم تغییر اجباری رمز اولیه و ستون ایمیل تماس نیز به‌صورت افزایشی اضافه شدند؛ حساب‌های فعلی به‌زور تغییر نمی‌کنند.');
   console.log('طرح‌ها و قیمت‌های اولیه ریالی نیز ثبت شدند؛ قیمت‌های ارزی هنوز باید توسط مدیریت تعیین شوند.');
 } catch (error) {
   if (client) await client.query('ROLLBACK').catch(() => undefined);

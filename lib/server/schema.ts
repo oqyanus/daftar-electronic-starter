@@ -16,6 +16,7 @@ export const user = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  contactEmail: text('contact_email'),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -27,7 +28,9 @@ export const user = pgTable('user', {
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires', { withTimezone: true }),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
-});
+}, (table) => ({
+  contactEmailUnique: uniqueIndex('user_contact_email_uq').on(table.contactEmail),
+}));
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),
