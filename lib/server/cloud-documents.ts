@@ -33,11 +33,15 @@ const CLIENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SERVER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
-function normalizedDate(value: unknown): string | null {
+function validatedDateString(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 80) return null;
-  const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) return null;
-  return new Date(timestamp).toISOString();
+  return Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+function normalizedDate(value: unknown): string | null {
+  const validated = validatedDateString(value);
+  if (!validated) return null;
+  return new Date(Date.parse(validated)).toISOString();
 }
 
 function decodeCanonicalBase64(value: unknown): Buffer | null {
@@ -110,7 +114,8 @@ export function validateCloudDocumentInput(value: unknown): ValidCloudDocumentIn
   }
   let baseServerUpdatedAt: string | null = null;
   if (input.baseServerUpdatedAt !== null) {
-    baseServerUpdatedAt = normalizedDate(input.baseServerUpdatedAt);
+    // Preserve database timestamp precision; PostgreSQL may return microseconds.
+    baseServerUpdatedAt = validatedDateString(input.baseServerUpdatedAt);
     if (!baseServerUpdatedAt) throw new CloudDocumentValidationError('CLOUD_DOCUMENT_BASE_VERSION_INVALID');
   }
 
