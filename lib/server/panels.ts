@@ -2,7 +2,7 @@ import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { getDb } from './db';
 import {
   auditLogs, bulkImportJobs, cloudDocuments, currencies, currencyExchangeRates, organizationMemberships,
-  organizations, paymentTransactions, planPrices, subscriptionPlans,
+  organizations, paymentProviders, paymentTransactions, planPrices, subscriptionPlans,
   subscriptions, systemSettings, user, userDevices,
 } from './schema';
 
@@ -41,7 +41,7 @@ export async function getAccountPanelData(userId: string) {
 
 export async function getAdminPanelData() {
   const db = getDb();
-  const [usersCount, activeUsers, bannedUsers, organizationsCount, subscriptionsCount, pendingSubscriptions, paymentsCount, pendingPayments, documentsCount, users, subscriptionsRows, payments, organizationsRows, plans, prices, audits, imports, settings, currencyRows, exchangeRateRows] = await Promise.all([
+  const [usersCount, activeUsers, bannedUsers, organizationsCount, subscriptionsCount, pendingSubscriptions, paymentsCount, pendingPayments, documentsCount, users, subscriptionsRows, payments, organizationsRows, plans, prices, audits, imports, settings, currencyRows, exchangeRateRows, providerRows] = await Promise.all([
     db.select({ value: count() }).from(user),
     db.select({ value: count() }).from(user).where(eq(user.banned, false)),
     db.select({ value: count() }).from(user).where(eq(user.banned, true)),
@@ -71,6 +71,16 @@ export async function getAdminPanelData() {
       validAt: currencyExchangeRates.validAt,
     }).from(currencyExchangeRates).where(eq(currencyExchangeRates.enabled, true))
       .orderBy(desc(currencyExchangeRates.validAt)).limit(200),
+    db.select({
+      id: paymentProviders.id,
+      code: paymentProviders.code,
+      title: paymentProviders.title,
+      market: paymentProviders.market,
+      providerType: paymentProviders.providerType,
+      supportedCurrencies: paymentProviders.supportedCurrencies,
+      network: paymentProviders.network,
+      enabled: paymentProviders.enabled,
+    }).from(paymentProviders).orderBy(paymentProviders.title).limit(100),
   ]);
   return {
     summary: { users: Number(usersCount[0]?.value ?? 0), activeUsers: Number(activeUsers[0]?.value ?? 0), bannedUsers: Number(bannedUsers[0]?.value ?? 0), organizations: Number(organizationsCount[0]?.value ?? 0), subscriptions: Number(subscriptionsCount[0]?.value ?? 0), pendingSubscriptions: Number(pendingSubscriptions[0]?.value ?? 0), payments: Number(paymentsCount[0]?.value ?? 0), pendingPayments: Number(pendingPayments[0]?.value ?? 0), cloudDocuments: Number(documentsCount[0]?.value ?? 0) },
@@ -88,5 +98,6 @@ export async function getAdminPanelData() {
       rows.findIndex((candidate) => candidate.baseCurrencyCode === item.baseCurrencyCode
         && candidate.quoteCurrencyCode === item.quoteCurrencyCode) === index,
     ).map((item) => ({ ...item, rate: String(item.rate), validAt: item.validAt.toISOString() })),
+    providers: providerRows.map((item) => ({ ...item, supportedCurrencies: item.supportedCurrencies ?? [] })),
   };
 }

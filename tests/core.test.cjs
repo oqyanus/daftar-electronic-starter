@@ -10,6 +10,7 @@ const { getUserPreferences, saveUserPreferences } = require('../.test-build/pref
 const { createInkRecognitionRequest, validateNativeInkResult } = require('../.test-build/ink-recognition.js');
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
+const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
 
 
 test('admin plan price validation preserves decimal strings and rejects unsafe precision', () => {
@@ -119,6 +120,58 @@ test('currency and exchange-rate endpoints require admin access and preserve rat
   assert.match(dashboard, /data\.currencies\.filter\(currency=>currency\.enabled\)/);
   assert.match(panels, /innerJoin\(currencies, eq\(planPrices\.currencyCode, currencies\.code\)\)/);
   assert.match(panels, /eq\(currencies\.enabled, true\)/);
+});
+
+
+test('payment provider validation normalizes metadata and restricts currencies and provider types', () => {
+  assert.deepEqual(parsePaymentProviderInput({
+    code: ' ZarinPal ', title: 'زرین‌پال', market: 'domestic',
+    providerType: 'gateway', supportedCurrencies: ['irr', 'irt'], network: '',
+  }), {
+    code: 'zarinpal', title: 'زرین‌پال', market: 'domestic',
+    providerType: 'gateway', supportedCurrencies: ['IRR', 'IRT'], network: null,
+  });
+  assert.deepEqual(parsePaymentProviderInput({
+    code: 'usdt-wallet', title: 'کیف پول تتر', market: 'crypto',
+    providerType: 'blockchain', supportedCurrencies: ['USDT'], network: 'TRC20',
+  }), {
+    code: 'usdt-wallet', title: 'کیف پول تتر', market: 'crypto',
+    providerType: 'blockchain', supportedCurrencies: ['USDT'], network: 'TRC20',
+  });
+  for (const value of [
+    { code: 'x', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR'] },
+    { code: 'gateway', title: 'x', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR'] },
+    { code: 'gateway', title: 'Gateway', market: 'unknown', providerType: 'gateway', supportedCurrencies: ['IRR'] },
+    { code: 'gateway', title: 'Gateway', market: 'domestic', providerType: 'redirect', supportedCurrencies: ['IRR'] },
+    { code: 'gateway', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: [] },
+    { code: 'gateway', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR', 'IRR'] },
+    { code: 'gateway', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['invalid code'] },
+    { code: 'gateway', title: 'Gateway', market: 'domestic', providerType: 'gateway', supportedCurrencies: ['IRR'], network: 'n'.repeat(41) },
+  ]) assert.equal(parsePaymentProviderInput(value), null);
+  assert.equal(parsePaymentProviderInput(null), null);
+});
+
+test('payment provider catalog endpoints are admin-guarded and do not accept secret credentials', () => {
+  const createRoute = fs.readFileSync(path.join(__dirname, '../app/api/admin/payment-providers/route.ts'), 'utf8');
+  const updateRoute = fs.readFileSync(path.join(__dirname, '../app/api/admin/payment-providers/[id]/route.ts'), 'utf8');
+  const panels = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  for (const route of [createRoute, updateRoute]) {
+    assert.match(route, /getPanelActor\(\)/);
+    assert.match(route, /isPanelAdmin\(\)/);
+    assert.match(route, /writePanelAudit/);
+  }
+  assert.match(createRoute, /parsePaymentProviderInput/);
+  assert.match(createRoute, /eq\(currencies\.enabled, true\)/);
+  assert.match(createRoute, /enabled: false/);
+  assert.match(createRoute, /publicConfig: \{\}/);
+  assert.match(updateRoute, /typeof \(body as Record<string, unknown>\)\.enabled/);
+  assert.match(panels, /paymentProviders/);
+  assert.match(panels, /providers: providerRows/);
+  assert.match(dashboard, /درگاه‌های پرداخت/);
+  assert.match(dashboard, /createPaymentProvider/);
+  assert.match(dashboard, /supportedCurrencies/);
+  assert.match(dashboard, /کلید خصوصی، رمز درگاه و توکن/);
 });
 
 test('calculator respects precedence and Persian digits', () => {
