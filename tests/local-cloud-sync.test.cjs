@@ -1,0 +1,106 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { deleteDB } = require('idb');
+require('fake-indexeddb/auto');
+if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, 'crypto', { value: require('node:crypto').webcrypto });
+const DATABASE_NAME = 'daftar-electronic-local';
+const { getLocalDB, saveNotebook, saveNotebookAndPages, listNotebooks } = require('../.test-build/local-db.js');
+const { encryptLocalRecord } = require('../.test-build/local-crypto.js');
+const { getLocalVaultSessionKey, lockLocalVaultSession } = require('../.test-build/local-vault-session.js');
+const { enableEncryptedLocalVaultPrimaryStorage } = require('../.test-build/local-vault-migration.js');
+const { enableLocalCloudSync, getLocalCloudSyncStatus, syncLocalCloudDocuments } = require('../.test-build/local-cloud-sync.js');
+
+function jsonResponse(value, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+test('cloud sync queues ciphertext only, pushes, pulls remote documents and preserves conflicts', async () => {
+  const previousWindow = global.window;
+  const previousDocument = global.document;
+  const listeners = new Map();
+  let timerId = 1;
+  const notebook = { id: 'sync-notebook-01', title: 'PRIVATE_NOTEBOOK_TITLE', subject: 'شخصی', color: '#123456', createdAt: '2026-11-25T10:00:00.000Z', updatedAt: '2026-11-25T10:00:00.000Z' };
+  const page = { id: 'sync-page-01', notebookId: notebook.id, pageNumber: 1, title: 'PRIVATE_PAGE_TITLE', content: 'PRIVATE_PAGE_CONTENT_SHOULD_NEVER_REACH_OUTBOX', createdAt: '2026-11-25T10:00:00.000Z', updatedAt: '2026-11-25T10:00:00.000Z', syncState: 'local-only' };
+  try {
+    global.window = {
+      addEventListener(name, listener) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(listener); },
+      removeEventListener(name, listener) { listeners.get(name)?.delete(listener); },
+      dispatchEvent(event) { for (const listener of listeners.get(event.type) ?? []) listener(event); return true; },
+      setTimeout() { return timerId++; }, clearTimeout() {}, localStorage: { setItem() {} },
+    };
+    global.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+    await deleteDB(DATABASE_NAME);
+    const receipt = await enableEncryptedLocalVaultPrimaryStorage('cloud sync test passphrase');
+    assert.equal(receipt.status, 'verified');
+    await enableLocalCloudSync();
+    await saveNotebookAndPages(notebook, [page]);
+
+    let db = await getLocalDB();
+    const queued = await db.getAll('cloudSyncOutbox');
+    assert.equal(queued.length, 2);
+    assert.ok(queued.every((entry) => entry.operation === 'upsert'));
+    assert.equal(JSON.stringify(queued).includes(notebook.title), false);
+    assert.equal(JSON.stringify(queued).includes(page.content), false);
+    assert.ok(queued.every((entry) => JSON.parse(entry.encryptedPayload).cipher === 'AES-256-GCM'));
+    db.close();
+
+    const pushedBodies = [];
+    const initialFetcher = async (_input, init = {}) => {
+      if (init.method === 'PUT') {
+        pushedBodies.push(JSON.parse(init.body));
+        return jsonResponse({ serverUpdatedAt: '2026-11-25 12:00:00.000001+00' });
+      }
+      return jsonResponse({ items: [], nextCursor: null, checkpointCursor: null });
+    };
+    const firstResult = await syncLocalCloudDocuments(initialFetcher);
+    assert.equal(firstResult.pushed, 2);
+    assert.equal(firstResult.queued, 0);
+    assert.equal(pushedBodies.length, 2);
+    assert.ok(pushedBodies.every((body) => body.encryptionVersion === 1 && body.schemaVersion === 1));
+    assert.ok(pushedBodies.every((body) => !body.encryptedPayload.includes(page.content)));
+    assert.equal((await getLocalCloudSyncStatus()).queued, 0);
+
+    const key = getLocalVaultSessionKey();
+    assert.ok(key);
+    const remoteNotebook = { id: 'remote-notebook-01', title: 'REMOTE_NOTEBOOK_TITLE', subject: 'از دستگاه دیگر', color: '#654321', createdAt: '2026-11-25T12:10:00.000Z', updatedAt: '2026-11-25T12:10:00.000Z' };
+    const remoteEnvelope = await encryptLocalRecord(remoteNotebook, key, { store: 'notebooks', id: remoteNotebook.id });
+    const remoteDocument = { clientDocumentId: `notebooks:${remoteNotebook.id}`, encryptedPayload: JSON.stringify(remoteEnvelope), encryptionVersion: 1, schemaVersion: 1, clientUpdatedAt: remoteNotebook.updatedAt, serverUpdatedAt: '2026-11-25 12:10:00.000001+00', deletedAt: null };
+    const pullFetcher = async (_input, init = {}) => {
+      assert.notEqual(init.method, 'PUT');
+      return jsonResponse({ items: [remoteDocument], nextCursor: null, checkpointCursor: 'checkpoint-remote-1' });
+    };
+    const pulledResult = await syncLocalCloudDocuments(pullFetcher);
+    assert.equal(pulledResult.pulled, 1);
+    assert.equal(pulledResult.queued, 0);
+    assert.equal((await listNotebooks()).some((item) => item.id === remoteNotebook.id && item.title === remoteNotebook.title), true);
+    assert.equal((await getLocalCloudSyncStatus()).cursor, 'checkpoint-remote-1');
+
+    const localUpdatedNotebook = { ...notebook, title: 'LOCAL_NEWER_TITLE', updatedAt: '2026-11-25T12:20:00.000Z' };
+    await saveNotebook(localUpdatedNotebook);
+    assert.equal((await getLocalCloudSyncStatus()).queued, 1);
+    const remoteUpdatedNotebook = { ...notebook, title: 'REMOTE_NEWER_TITLE', updatedAt: '2026-11-25T12:21:00.000Z' };
+    const remoteUpdatedEnvelope = await encryptLocalRecord(remoteUpdatedNotebook, key, { store: 'notebooks', id: remoteUpdatedNotebook.id });
+    const newerRemoteDocument = { ...remoteDocument, clientDocumentId: `notebooks:${notebook.id}`, encryptedPayload: JSON.stringify(remoteUpdatedEnvelope), clientUpdatedAt: remoteUpdatedNotebook.updatedAt, serverUpdatedAt: '2026-11-25 12:21:00.000001+00' };
+    const conflictFetcher = async (_input, init = {}) => {
+      assert.notEqual(init.method, 'PUT');
+      return jsonResponse({ items: [newerRemoteDocument], nextCursor: null, checkpointCursor: 'checkpoint-remote-2' });
+    };
+    const conflictResult = await syncLocalCloudDocuments(conflictFetcher);
+    assert.equal(conflictResult.conflicts, 1);
+    assert.equal(conflictResult.queued, 1);
+    assert.equal((await getLocalCloudSyncStatus()).conflicts, 1);
+    assert.equal((await listNotebooks()).find((item) => item.id === notebook.id).title, 'LOCAL_NEWER_TITLE');
+
+    db = await getLocalDB();
+    const conflict = await db.get('cloudSyncConflicts', `notebooks:${notebook.id}`);
+    assert.ok(conflict);
+    assert.equal(conflict.remoteEncryptedPayload.includes('REMOTE_NEWER_TITLE'), false);
+    db.close();
+    db = undefined;
+  } finally {
+    lockLocalVaultSession();
+    await deleteDB(DATABASE_NAME);
+    if (previousWindow === undefined) delete global.window; else global.window = previousWindow;
+    if (previousDocument === undefined) delete global.document; else global.document = previousDocument;
+  }
+});
