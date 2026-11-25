@@ -62,6 +62,19 @@ async function authenticate(request: NextRequest): Promise<AuthResult> {
     if (typeof user?.id !== 'string' || !user.id) {
       return { ok: false, response: jsonError('AUTHENTICATION_REQUIRED', 401) };
     }
+    const account = await getPool().query(
+      'SELECT banned, must_change_password AS "mustChangePassword" FROM "user" WHERE id = $1 LIMIT 1',
+      [user.id],
+    );
+    if (!account.rows.length) {
+      return { ok: false, response: jsonError('AUTHENTICATION_REQUIRED', 401) };
+    }
+    if (account.rows[0].banned === true) {
+      return { ok: false, response: jsonError('ACCOUNT_SUSPENDED', 403) };
+    }
+    if (account.rows[0].mustChangePassword === true) {
+      return { ok: false, response: jsonError('PASSWORD_CHANGE_REQUIRED', 403) };
+    }
     return { ok: true, userId: user.id };
   } catch {
     return { ok: false, response: jsonError('CLOUD_AUTH_UNAVAILABLE', 503) };

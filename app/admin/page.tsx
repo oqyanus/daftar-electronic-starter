@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { getAuth, isCloudAuthConfigured } from '@/lib/server/auth';
-import { isCurrentUserAdmin } from '@/lib/server/authorization';
+import { isCurrentUserAdmin, isPasswordChangeRequired } from '@/lib/server/authorization';
+import ForcedPasswordChangePanel from '@/components/ForcedPasswordChangePanel';
 import { getAdminPanelData } from '@/lib/server/panels';
 import { getCloudConfigStatus } from '@/lib/server/cloud-config';
 import AdminDashboard from '@/components/AdminDashboard';
@@ -19,6 +20,9 @@ export default async function AdminPage() {
     const auth = getAuth();
     const current = await auth.api.getSession({ headers: await headers() });
     if (!current?.user) return <Notice title="ورود مدیر لازم است" body="برای دسترسی به مرکز مدیریت، ابتدا با حساب مجاز وارد شوید." />;
+    if (await isPasswordChangeRequired(current.user.id)) {
+      return <ForcedPasswordChangePanel userName={current.user.name || ''} />;
+    }
     if (!(await isCurrentUserAdmin())) return <Notice title="دسترسی مجاز نیست" body="این حساب مجوز مدیریت DAAP را ندارد." />;
     const data = await getAdminPanelData();
     return <AdminDashboard data={data} currentUserId={current.user.id} smsDeliveryConfigured={getCloudConfigStatus().smsDeliveryConfigured} />;
