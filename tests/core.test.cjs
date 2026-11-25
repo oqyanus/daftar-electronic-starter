@@ -772,6 +772,11 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(simulate, /eq\(paymentTransactions\.status, 'pending'\)/);
   assert.match(simulate, /isSandboxPaymentMetadata/);
   assert.match(simulate, /noFundsMoved: true/);
+  assert.match(simulate, /sandbox_approved/);
+  assert.match(simulate, /sandbox_declined/);
+  assert.doesNotMatch(simulate, /sandbox_payments_enabled/);
+  assert.doesNotMatch(simulate, /status: decision === 'approved' \? 'active'/);
+  assert.match(simulate, /اشتراک واقعی یا دسترسی پولی ایجاد نمی‌کند/);
   assert.doesNotMatch(simulate, /fetch\(/);
   assert.match(adminPayment, /isSandboxPaymentMetadata/);
   assert.match(adminPayment, /provider\.startsWith\('sandbox:'\)/);
@@ -794,6 +799,25 @@ test('sandbox checkout and result endpoints are owner-scoped, origin-guarded and
   assert.match(adminPanel, /پرداخت آزمایشی \(بدون وجه واقعی\)/);
   assert.match(panelData, /eq\(paymentProviders\.providerType, 'sandbox'\)/);
   assert.match(panelData, /sandboxPaymentsEnabled: sandboxSetting\[0\]\?\.value === true/);
+  assert.match(panelData, /isSandbox: sql<boolean>/);
+  const adminSubscriptionRoute = fs.readFileSync(path.join(__dirname, '../app/api/admin/subscriptions/[id]/route.ts'), 'utf8');
+  assert.match(adminSubscriptionRoute, /paymentProvider\?\.startsWith\('sandbox:'\)/);
+  assert.match(adminSubscriptionRoute, /row\.status\.startsWith\('sandbox_'\)/);
+  assert.match(adminSubscriptionRoute, /فقط درخواست‌های در انتظار قابل تغییر هستند/);
+  const accountPrivacyText = accountPanel.slice(accountPanel.indexOf('حریم خصوصی و نگهداری اطلاعات'));
+  assert.match(accountPrivacyText, /Vault از رمزگذاری استفاده می‌کند/);
+  assert.match(accountPrivacyText, /نسخه‌های قدیمی نگهداری‌شده برای بازیابی/);
+  assert.match(accountPrivacyText, /همگام‌سازی واقعی فعال نیست/);
+  assert.doesNotMatch(accountPrivacyText, /رمزنگاری محتوای محلی و همگام‌سازی ابری هنوز پیاده‌سازی نشده‌اند/);
+  assert.match(accountPanel, /sandbox_approved: 'تأیید آزمایشی · بدون اشتراک واقعی'/);
+  assert.match(accountPanel, /x\.provider\.startsWith\('sandbox:'\) && x\.status==='pending'/);
+  assert.doesNotMatch(accountPanel, /sandboxPaymentsEnabled && x\.provider/);
+  assert.match(adminPanel, /isSandbox:boolean/);
+  assert.match(adminPanel, /sandbox_approved:'تأیید آزمایشی · بدون دسترسی واقعی'/);
+  assert.match(adminPanel, /x\.status==='pending'&&!x\.isSandbox/);
+  assert.match(adminPanel, /تأیید آزمایشی · بدون وجه/);
+  assert.match(adminPanel, /آزمایشی · '\+x\.provider\.slice\(8\)/);
+  assert.match(panelData, /exists \(select 1 from payment_transactions/);
 });
 
 test('contact email migration terminates the unique index statement before recording migration', () => {
