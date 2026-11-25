@@ -1285,7 +1285,7 @@ export default function NotebookApp() {
                     {selectedInkModelState === 'downloading' ? 'در حال دریافت مدل…' : selectedInkModelState === 'ready' ? 'مدل آماده است' : selectedInkModelState === 'error' ? 'تلاش مجدد دریافت مدل' : 'دریافت مدل تشخیص'}
                   </button>
                 </div>}
-                <button type="button" className="outline" onClick={requestInkRecognition} disabled={inkRecognitionBusy || !(activePage.inkStrokes || []).length}><Sparkles size={14}/>{inkRecognitionBusy ? 'در حال تشخیص…' : 'تشخیص دست‌خط'}</button>
+                <button type="button" className="outline" onClick={requestInkRecognition} disabled={inkRecognitionBusy || !(activePage.inkStrokes || []).length || (nativeInkAvailable && selectedInkModelState === 'downloading')}><Sparkles size={14}/>{inkRecognitionBusy ? 'در حال تشخیص…' : nativeInkAvailable && selectedInkModelState === 'downloading' ? 'در انتظار آماده‌شدن مدل…' : 'تشخیص دست‌خط'}</button>
               </div>
               <svg className="ink-canvas" viewBox="0 0 1000 1414" preserveAspectRatio="none" onPointerDown={startStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke} aria-label="ناحیه دست‌نویسی بالای همان صفحه؛ متن تایپی در پایین"><rect x="0" y="0" width="1000" height="1414" fill="transparent"/>{(activePage.inkStrokes || []).map((stroke) => <path key={stroke.id} d={strokePath(stroke)} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round"/>)}{draftStroke && <path d={strokePath(draftStroke)} fill="none" stroke={draftStroke.color} strokeWidth={draftStroke.width} strokeLinecap="round" strokeLinejoin="round"/>}</svg>
               <div className="ink-transcription mixed-text-area">
