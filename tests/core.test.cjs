@@ -1171,3 +1171,46 @@ test('account dashboard supports secure password change or first password creati
   assert.match(setPasswordRoute, /auditLogs/);
   assert.match(setPasswordRoute, /Cache-Control/);
 });
+
+test('account session management lists safe session metadata and revokes only owner-owned other sessions', () => {
+  const listRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/route.ts'), 'utf8');
+  const revokeRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/[id]/route.ts'), 'utf8');
+  const revokeOthersRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/revoke-others/route.ts'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(__dirname, '../components/AccountDashboard.tsx'), 'utf8');
+
+  assert.match(listRoute, /auth\.api\.getSession/);
+  assert.match(listRoute, /eq\(authSession\.userId, current\.user\.id\)/);
+  assert.match(listRoute, /gt\(authSession\.expiresAt/);
+  assert.match(listRoute, /isCurrent/);
+  assert.match(listRoute, /Cache-Control/);
+  assert.doesNotMatch(listRoute, /token:\s*authSession\.token/);
+
+  assert.match(revokeRoute, /resolveTrustedOrigins/);
+  assert.match(revokeRoute, /eq\(authSession\.userId, current\.user\.id\)/);
+  assert.match(revokeRoute, /current\.session\.id/);
+  assert.match(revokeRoute, /auth\.api\.revokeSession/);
+  assert.match(revokeRoute, /session\.revoked/);
+  assert.match(revokeRoute, /Cache-Control/);
+
+  assert.match(revokeOthersRoute, /resolveTrustedOrigins/);
+  assert.match(revokeOthersRoute, /auth\.api\.revokeOtherSessions/);
+  assert.match(revokeOthersRoute, /session\.other_sessions_revoked/);
+
+  assert.match(dashboard, /نشست‌های ورود/);
+  assert.match(dashboard, /loadSessions/);
+  assert.match(dashboard, /revokeAccountSession/);
+  assert.match(dashboard, /revokeOtherAccountSessions/);
+  assert.match(dashboard, /\/api\/account\/sessions/);
+  assert.match(dashboard, /خروج از همه دستگاه‌های دیگر/);
+  assert.match(dashboard, /نشست فعلی/);
+});
+
+
+test('session revocation still reports success when the audit log write is unavailable', () => {
+  const revokeRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/[id]/route.ts'), 'utf8');
+  const revokeOthersRoute = fs.readFileSync(path.join(__dirname, '../app/api/account/sessions/revoke-others/route.ts'), 'utf8');
+  assert.match(revokeRoute, /auditRecorded/);
+  assert.match(revokeOthersRoute, /auditRecorded/);
+  assert.match(revokeRoute, /نشست لغو شد، اما ثبت گزارش امنیتی کامل نشد/);
+  assert.match(revokeOthersRoute, /نشست‌های دیگر لغو شدند، اما ثبت گزارش امنیتی کامل نشد/);
+});
