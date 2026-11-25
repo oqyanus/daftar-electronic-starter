@@ -40,16 +40,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'لغو نشست‌های دیگر تأیید نشد.' }, { status: 503, headers: noStore });
     }
 
-    await getDb().insert(auditLogs).values({
+    const auditRecorded = await getDb().insert(auditLogs).values({
       id: randomUUID(),
       actorUserId: current.user.id,
       action: 'session.other_sessions_revoked',
       entityType: 'user',
       entityId: current.user.id,
       metadata: { currentSessionPreserved: true, scope: 'own-account' },
-    });
+    }).then(() => true).catch(() => false);
 
-    return NextResponse.json({ message: 'همه نشست‌های دیگر لغو شدند؛ نشست این دستگاه فعال است.' }, { status: 200, headers: noStore });
+    return NextResponse.json({
+      message: auditRecorded
+        ? 'همه نشست‌های دیگر لغو شدند؛ نشست این دستگاه فعال است.'
+        : 'نشست‌های دیگر لغو شدند، اما ثبت گزارش امنیتی کامل نشد.',
+    }, { status: 200, headers: noStore });
   } catch {
     return NextResponse.json({ error: 'خروج از نشست‌های دیگر انجام نشد. دوباره تلاش کنید.' }, { status: 503, headers: noStore });
   }
