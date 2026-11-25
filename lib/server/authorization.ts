@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { getAuth } from './auth';
 import { getDb } from './db';
-import { user } from './schema';
+import { account, user } from './schema';
 
 export async function getCurrentCloudSession() {
   const auth = getAuth();
@@ -16,6 +16,15 @@ export async function isPasswordChangeRequired(userId: string): Promise<boolean>
     .where(eq(user.id, userId))
     .limit(1);
   return rows[0]?.mustChangePassword === true;
+}
+
+export async function hasCredentialPassword(userId: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+    .limit(1);
+  return rows.length > 0;
 }
 
 export async function isCurrentUserAdmin(): Promise<boolean> {
