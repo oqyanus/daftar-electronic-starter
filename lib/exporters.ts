@@ -35,7 +35,7 @@ function renderInlineContent(page: NotebookPage) {
   while ((match = pattern.exec(content)) !== null) {
     result += escapeHtml(content.slice(last, match.index)).replaceAll('\n', '<br>');
     const image = imageMap.get(match[1]);
-    if (image && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(image.dataUrl)) {
+    if (image && isSafeEmbeddedImageDataUrl(image.dataUrl)) {
       const width = normalizeExportImageWidth(image.widthPercent);
       result += `<figure class="inline-image" style="width:${width}%"><img src="${image.dataUrl}" alt="${escapeHtml(image.name)}"><figcaption>${escapeHtml(image.name)}</figcaption></figure>`;
       used.add(image.id);
