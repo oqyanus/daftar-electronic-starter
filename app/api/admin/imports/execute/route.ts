@@ -78,28 +78,36 @@ export async function POST(request: Request) {
 
     const readyRows = rows.filter((row) => row.status === 'ready' && row.phoneNumber);
     const phoneNumbers = [...new Set(readyRows.map((row) => row.phoneNumber as string))];
-    const candidateEmails = [...new Set(readyRows.map((row) =>
-      (row.email || `phone-${(row.phoneNumber as string).replace(/\\D/g, '')}@phone.daap.invalid`).toLowerCase()
+    const candidateContactEmails = [...new Set(readyRows
+      .map((row) => row.email?.toLowerCase())
+      .filter((email): email is string => Boolean(email)))];
+    const candidateLoginEmails = [...new Set(readyRows.map((row) =>
+      `phone-${(row.phoneNumber as string).replace(/\\D/g, '')}@phone.daap.invalid`.toLowerCase()
     ))];
 
-    const [existingPhoneRows, existingEmailRows] = await Promise.all([
+    const [existingPhoneRows, existingContactEmails, existingLoginEmails] = await Promise.all([
       phoneNumbers.length
         ? db.select({
             id: user.id,
             phoneNumber: user.phoneNumber,
             email: user.email,
+            contactEmail: user.contactEmail,
             mustChangePassword: user.mustChangePassword,
             phoneNumberVerified: user.phoneNumberVerified,
           }).from(user).where(inArray(user.phoneNumber, phoneNumbers))
         : Promise.resolve([]),
-      candidateEmails.length
-        ? db.select({ email: user.email }).from(user).where(inArray(user.email, candidateEmails))
+      candidateContactEmails.length
+        ? db.select({ email: user.contactEmail }).from(user).where(inArray(user.contactEmail, candidateContactEmails))
+        : Promise.resolve([]),
+      candidateLoginEmails.length
+        ? db.select({ email: user.email }).from(user).where(inArray(user.email, candidateLoginEmails))
         : Promise.resolve([]),
     ]);
     const existingByPhone = new Map(
       existingPhoneRows.filter((item) => item.phoneNumber).map((item) => [item.phoneNumber as string, item]),
     );
-    const existingEmails = new Set(existingEmailRows.map((item) => item.email.toLowerCase()));
+    const existingContactEmailSet = new Set(existingContactEmails.map((item) => item.email?.toLowerCase()).filter(Boolean));
+    const existingLoginEmailSet = new Set(existingLoginEmails.map((item) => item.email.toLowerCase()));
 
     const jobId = randomUUID();
     const fileName = safeFileName(input.fileName);
@@ -116,7 +124,7 @@ export async function POST(request: Request) {
       const pendingAccount = existingByPhone.get(phoneNumber);
 
       if (pendingAccount) {
-        const sameContactEmail = !row.email || pendingAccount.email.toLowerCase() === row.email.toLowerCase();
+        const sameContactEmail = !row.email || pendingAccount.contactEmail?.toLowerCase() === row.email.toLowerCase();
         if (pendingAccount.mustChangePassword && !pendingAccount.phoneNumberVerified && sameContactEmail) {
           retriedInvitations += 1;
           try {
@@ -131,8 +139,9 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const email = (row.email || `phone-${phoneNumber.replace(/\\D/g, '')}@phone.daap.invalid`).toLowerCase();
-      if (existingEmails.has(email)) {
+      const loginEmail = `phone-${phoneNumber.replace(/\\D/g, '')}@phone.daap.invalid`.toLowerCase();
+      const contactEmail = row.email?.toLowerCase() || null;
+      if (existingLoginEmailSet.has(loginEmail) || (contactEmail && existingContactEmailSet.has(contactEmail))) {
         skippedCount += 1;
         continue;
       }
@@ -141,8 +150,9 @@ export async function POST(request: Request) {
       const inserted = await db.insert(user).values({
         id: randomUUID(),
         name: row.name,
-        email,
-        emailVerified: false,
+        email: loginEmail,
+        emailVerified: true,
+        contactEmail,
         createdAt: now,
         updatedAt: now,
         phoneNumber,
@@ -154,6 +164,7 @@ export async function POST(request: Request) {
         id: user.id,
         phoneNumber: user.phoneNumber,
         email: user.email,
+        contactEmail: user.contactEmail,
         mustChangePassword: user.mustChangePassword,
         phoneNumberVerified: user.phoneNumberVerified,
       });
@@ -165,7 +176,8 @@ export async function POST(request: Request) {
 
       const created = inserted[0];
       existingByPhone.set(phoneNumber, created);
-      existingEmails.add(email);
+      existingLoginEmailSet.add(loginEmail);
+      if (contactEmail) existingContactEmailSet.add(contactEmail);
       createdCount += 1;
 
       // No password or OTP is sent here. The invitation tells the user to request
