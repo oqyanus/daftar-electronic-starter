@@ -188,7 +188,7 @@ async function readEncryptedRecord<T>(
 }
 
 function makeLocalCloudDocumentId(store: LocalRecordContext['store'], recordId: string): string | null {
-  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(recordId)) return null;
+  if (!/^[A-Za-z0-9._:-]{1,118}$/.test(recordId)) return null;
   return `${store}:${recordId}`;
 }
 
@@ -238,7 +238,7 @@ async function applyEncryptedChanges(
       recordId: entry.recordId,
       envelope: entry.envelope,
       clientUpdatedAt: entry.updatedAt,
-      baseServerUpdatedAt: existingQueue?.baseServerUpdatedAt ?? knownDocument?.serverUpdatedAt ?? null,
+      baseServerUpdatedAt: existingQueue ? existingQueue.baseServerUpdatedAt : (knownDocument?.serverUpdatedAt ?? null),
       deletedAt: null,
       status: existingQueue?.status ?? 'pending',
       queuedAt: existingQueue?.queuedAt ?? new Date().toISOString(),
@@ -263,7 +263,7 @@ async function applyEncryptedChanges(
       recordId: item.id,
       envelope,
       clientUpdatedAt: deletedAt,
-      baseServerUpdatedAt: existingQueue?.baseServerUpdatedAt ?? knownDocument?.serverUpdatedAt ?? null,
+      baseServerUpdatedAt: existingQueue ? existingQueue.baseServerUpdatedAt : (knownDocument?.serverUpdatedAt ?? null),
       deletedAt,
       status: existingQueue?.status ?? 'pending',
       queuedAt: existingQueue?.queuedAt ?? deletedAt,
