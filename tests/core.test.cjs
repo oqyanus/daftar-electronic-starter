@@ -233,6 +233,9 @@ test('bulk import preview is admin-only and records aggregate counts without cre
   assert.match(route, /canCreateAccounts: false/);
   assert.match(route, /writePanelAudit/);
   assert.doesNotMatch(route, /db\.insert\(user\)/);
+  const reportBlock = route.slice(route.indexOf('const report ='), route.indexOf('const jobId'));
+  assert.doesNotMatch(reportBlock, /phoneNumber|inputMobile|email|name|rows/);
+  assert.doesNotMatch(route, /sendOTP|deliverWebhook/);
   assert.match(panel, /parseXlsxImportFile/);
   assert.match(panel, /\.xlsx/);
   assert.match(panel, /هیچ حسابی ایجاد نمی‌کند/);
