@@ -36,6 +36,42 @@ export type LocalVaultStoredRecord = {
   updatedAt: string;
 };
 
+export type LocalCloudSyncQueueEntry = {
+  id: string;
+  store: LocalRecordContext['store'];
+  recordId: string;
+  envelope: EncryptedLocalRecord;
+  clientUpdatedAt: string;
+  baseServerUpdatedAt: string | null;
+  deletedAt: string | null;
+  status: 'pending' | 'conflict';
+  queuedAt: string;
+  lastError?: string;
+  remoteConflict?: {
+    envelope: EncryptedLocalRecord;
+    serverUpdatedAt: string;
+    clientUpdatedAt: string;
+    deletedAt: string | null;
+  };
+};
+
+export type LocalCloudSyncDocumentState = {
+  id: string;
+  serverUpdatedAt: string;
+  clientUpdatedAt: string;
+  deletedAt: string | null;
+};
+
+export type LocalCloudSyncMetadata = {
+  id: 'default';
+  userId: string;
+  cursor: string | null;
+  initialSeeded: boolean;
+  lastSyncAt?: string;
+  lastSyncStatus?: 'success' | 'partial' | 'error';
+  lastError?: string;
+};
+
 export interface DaftarDB extends DBSchema {
   notebooks: { key: string; value: Notebook; indexes: { 'by-updated': string } };
   pages: { key: string; value: NotebookPage; indexes: { 'by-notebook': string; 'by-updated': string } };
@@ -43,11 +79,14 @@ export interface DaftarDB extends DBSchema {
   formulas: { key: string; value: FormulaEntry; indexes: { 'by-updated': string; 'by-domain': string } };
   vaultMeta: { key: string; value: LocalVaultMetadata };
   vaultRecords: { key: string; value: LocalVaultStoredRecord; indexes: { 'by-store': LocalRecordContext['store']; 'by-updated': string } };
+  vaultSyncQueue: { key: string; value: LocalCloudSyncQueueEntry };
+  vaultSyncDocuments: { key: string; value: LocalCloudSyncDocumentState };
+  vaultSyncMeta: { key: string; value: LocalCloudSyncMetadata };
 }
 
 // Keep the database name unchanged so existing v0.1 notebooks are retained.
 const DB_NAME = 'daftar-electronic-local';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 export async function getLocalDB() {
   if (typeof window === 'undefined') throw new Error('Local database is available only in the browser.');
@@ -79,6 +118,19 @@ export async function getLocalDB() {
           const vaultRecords = db.createObjectStore('vaultRecords', { keyPath: 'id' });
           vaultRecords.createIndex('by-store', 'store');
           vaultRecords.createIndex('by-updated', 'updatedAt');
+        }
+      }
+      // Version 5 adds an encrypted-only cloud outbox and per-document sync cursors.
+      // No plaintext store is migrated, rewritten or deleted by this upgrade.
+      if (oldVersion < 5) {
+        if (!db.objectStoreNames.contains('vaultSyncQueue')) {
+          db.createObjectStore('vaultSyncQueue', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('vaultSyncDocuments')) {
+          db.createObjectStore('vaultSyncDocuments', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('vaultSyncMeta')) {
+          db.createObjectStore('vaultSyncMeta', { keyPath: 'id' });
         }
       }
     },
@@ -135,6 +187,19 @@ async function readEncryptedRecord<T>(
   return decryptLocalRecord<T>(entry.envelope, key, { store, id });
 }
 
+function makeLocalCloudDocumentId(store: LocalRecordContext['store'], recordId: string): string | null {
+  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(recordId)) return null;
+  return `${store}:${recordId}`;
+}
+
+function updatedAtOf(value: VaultRecordValue): string {
+  const timestamp = (value as { updatedAt?: unknown; deletedAt?: unknown }).updatedAt
+    ?? (value as { deletedAt?: unknown }).deletedAt;
+  return typeof timestamp === 'string' && Number.isFinite(Date.parse(timestamp))
+    ? new Date(timestamp).toISOString()
+    : new Date().toISOString();
+}
+
 async function applyEncryptedChanges(
   db: Awaited<ReturnType<typeof getLocalDB>>,
   key: CryptoKey,
@@ -150,11 +215,63 @@ async function applyEncryptedChanges(
     store,
     recordId: value.id,
     envelope: await encryptLocalRecord(value, key, { store, id: value.id }),
-    updatedAt: new Date().toISOString(),
+    updatedAt: updatedAtOf(value),
   })));
-  const tx = db.transaction('vaultRecords', 'readwrite');
-  for (const item of deletes) tx.objectStore('vaultRecords').delete(vaultRecordId(item.store, item.id));
-  for (const entry of entries) tx.objectStore('vaultRecords').put(entry);
+
+  // The vault record and its encrypted-only outbox entry commit together.
+  const tx = db.transaction(['vaultRecords', 'vaultSyncQueue', 'vaultSyncDocuments'], 'readwrite');
+  const vaultStore = tx.objectStore('vaultRecords');
+  const queueStore = tx.objectStore('vaultSyncQueue');
+  const documentStore = tx.objectStore('vaultSyncDocuments');
+
+  for (const entry of entries) {
+    const cloudId = makeLocalCloudDocumentId(entry.store, entry.recordId);
+    vaultStore.put(entry);
+    if (!cloudId) continue;
+    const [existingQueue, knownDocument] = await Promise.all([
+      queueStore.get(cloudId),
+      documentStore.get(cloudId),
+    ]);
+    queueStore.put({
+      id: cloudId,
+      store: entry.store,
+      recordId: entry.recordId,
+      envelope: entry.envelope,
+      clientUpdatedAt: entry.updatedAt,
+      baseServerUpdatedAt: existingQueue?.baseServerUpdatedAt ?? knownDocument?.serverUpdatedAt ?? null,
+      deletedAt: null,
+      status: existingQueue?.status ?? 'pending',
+      queuedAt: existingQueue?.queuedAt ?? new Date().toISOString(),
+      ...(existingQueue?.lastError ? { lastError: existingQueue.lastError } : {}),
+      ...(existingQueue?.remoteConflict ? { remoteConflict: existingQueue.remoteConflict } : {}),
+    });
+  }
+
+  for (const item of deletes) {
+    const localId = vaultRecordId(item.store, item.id);
+    const cloudId = makeLocalCloudDocumentId(item.store, item.id);
+    const existingQueue = cloudId ? await queueStore.get(cloudId) : undefined;
+    const storedRecord = await vaultStore.get(localId);
+    const envelope = existingQueue?.envelope ?? storedRecord?.envelope;
+    vaultStore.delete(localId);
+    if (!cloudId || !envelope) continue;
+    const knownDocument = await documentStore.get(cloudId);
+    const deletedAt = new Date().toISOString();
+    queueStore.put({
+      id: cloudId,
+      store: item.store,
+      recordId: item.id,
+      envelope,
+      clientUpdatedAt: deletedAt,
+      baseServerUpdatedAt: existingQueue?.baseServerUpdatedAt ?? knownDocument?.serverUpdatedAt ?? null,
+      deletedAt,
+      status: existingQueue?.status ?? 'pending',
+      queuedAt: existingQueue?.queuedAt ?? deletedAt,
+      ...(existingQueue?.lastError ? { lastError: existingQueue.lastError } : {}),
+      ...(existingQueue?.remoteConflict ? { remoteConflict: existingQueue.remoteConflict } : {}),
+    });
+  }
+
   await tx.done;
 }
 
