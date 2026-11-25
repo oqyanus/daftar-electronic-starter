@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 
-export default function ForcedPasswordChangePanel({ userName, requiresCurrentPassword }: { userName: string; requiresCurrentPassword: boolean }) {
+export default function ForcedPasswordChangePanel({ userName, requiresCurrentPassword, loginIdentifier }: { userName: string; requiresCurrentPassword: boolean; loginIdentifier: string }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -58,6 +58,7 @@ export default function ForcedPasswordChangePanel({ userName, requiresCurrentPas
         <p className="cloud-account-brand">DAAP · امنیت حساب</p>
         <h1>تغییر رمز اولیه ضروری است</h1>
         <p className="cloud-account-intro">{userName ? `سلام ${userName}، ` : ''}{requiresCurrentPassword ? 'برای ادامه استفاده از فضای ابری، رمز موقت را با رمز شخصی خود جایگزین کن.' : 'پس از تأیید شماره موبایل، یک رمز شخصی برای حساب خود بساز.'}</p>
+        {!requiresCurrentPassword && loginIdentifier && <p className="cloud-account-security">شناسه داخلی ورود با ایمیل: <b dir="ltr">{loginIdentifier}</b><small>برای ورود سریع‌تر می‌توانی از کد یک‌بارمصرف موبایل هم استفاده کنی.</small></p>}
         <form className="cloud-account-form" onSubmit={(event) => void submit(event)}>
           {requiresCurrentPassword && <label><KeyRound size={15}/> رمز فعلی یا رمز اولیه
             <input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" maxLength={128} required/>
