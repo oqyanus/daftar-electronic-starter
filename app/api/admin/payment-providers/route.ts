@@ -1,4 +1,5 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getPanelActor, isPanelAdmin, writePanelAudit } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
@@ -17,14 +18,14 @@ export async function POST(request: Request) {
     const db = getDb();
     const rows = await db.select({ code: currencies.code })
       .from(currencies)
-      .where(and(eq(currencies.enabled, true)));
+      .where(eq(currencies.enabled, true));
     const activeCodes = new Set(rows.map((currency) => currency.code));
     if (input.supportedCurrencies.some((code) => !activeCodes.has(code))) {
       return NextResponse.json({ error: 'همه ارزهای پشتیبانی‌شده باید فعال و در فهرست ارزها ثبت شده باشند.' }, { status: 400 });
     }
 
     const inserted = await db.insert(paymentProviders).values({
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       code: input.code,
       title: input.title,
       market: input.market,
