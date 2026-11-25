@@ -114,7 +114,12 @@ class DaapInkJavascriptBridge(
             sendModelStatus(requestId, language, "downloading")
             return
         }
-        val model = createModel(language)
+        val model = try {
+            createModel(language)
+        } catch (error: Exception) {
+            sendModelStatus(requestId, language, "error", error.localizedMessage ?: "مدل این زبان در دسترس نیست.")
+            return
+        }
         modelManager.isModelDownloaded(model)
             .addOnSuccessListener { downloaded ->
                 sendModelStatus(requestId, language, if (downloaded) "ready" else "not-downloaded")
@@ -130,7 +135,12 @@ class DaapInkJavascriptBridge(
     }
 
     private fun requestModelDownload(language: String, requestId: String) {
-        val model = createModel(language)
+        val model = try {
+            createModel(language)
+        } catch (error: Exception) {
+            sendModelStatus(requestId, language, "error", error.localizedMessage ?: "مدل این زبان در دسترس نیست.")
+            return
+        }
         modelManager.isModelDownloaded(model)
             .addOnSuccessListener { downloaded ->
                 if (downloaded) {
@@ -185,7 +195,14 @@ class DaapInkJavascriptBridge(
         onReady: (() -> Unit)? = null,
         onFailure: ((String) -> Unit)? = null
     ) {
-        val model = createModel(language)
+        val model = try {
+            createModel(language)
+        } catch (error: Exception) {
+            val message = error.localizedMessage ?: "مدل این زبان در دسترس نیست."
+            sendModelStatus(requestId, language, "error", message)
+            onFailure?.invoke(message)
+            return
+        }
         downloadsInFlight.add(language)
         sendModelStatus(requestId, language, "downloading")
         modelManager.download(model, DownloadConditions.Builder().build())
