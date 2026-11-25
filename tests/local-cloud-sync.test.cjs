@@ -152,9 +152,11 @@ test('cloud sync queues ciphertext only, pushes, pulls remote documents and pres
     db = undefined;
 
     db = await getLocalDB();
-    const conflict = await db.get('cloudSyncConflicts', `notebooks:${notebook.id}`);
+    const resolvedConflict = await db.get('cloudSyncConflicts', `notebooks:${notebook.id}`);
+    assert.equal(resolvedConflict, undefined);
+    const conflict = await db.get('cloudSyncConflicts', `notebooks:${racedNotebook.id}`);
     assert.ok(conflict);
-    assert.equal(conflict.remoteEncryptedPayload.includes('REMOTE_NEWER_TITLE'), false);
+    assert.equal(conflict.remoteEncryptedPayload.includes('REMOTE_RACE_TITLE'), false);
     db.close();
     db = undefined;
   } finally {
