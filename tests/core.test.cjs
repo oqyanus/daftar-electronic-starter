@@ -1416,6 +1416,8 @@ test('state-changing routes require an exact configured trusted Origin', () => {
 test('all state-changing API routes enforce trusted-origin checks', () => {
   const sharedGuardRoutes = [
     '../app/api/admin/settings/route.ts',
+    '../app/api/admin/users/[id]/route.ts',
+    '../app/api/admin/organizations/[id]/route.ts',
     '../app/api/admin/plans/route.ts',
     '../app/api/admin/plans/[id]/route.ts',
     '../app/api/admin/plans/[id]/prices/route.ts',
