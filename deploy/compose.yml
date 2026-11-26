@@ -2,6 +2,11 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-daap}
       POSTGRES_USER: ${POSTGRES_USER:-daap}
@@ -22,6 +27,11 @@ services:
       context: ..
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-daap}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/env.production}@db:5432/${POSTGRES_DB:-daap}
@@ -55,6 +65,11 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       DAAP_DOMAIN: ${DAAP_DOMAIN:?Set DAAP_DOMAIN in deploy/env.production}
     ports:
