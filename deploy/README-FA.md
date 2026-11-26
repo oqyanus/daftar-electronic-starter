@@ -94,7 +94,7 @@ chmod 600 deploy/backup.env
 پس از راه‌اندازی دیتابیس، از پوشه اصلی مخزن اجرا کنید:
 
 ```bash
-bash deploy/backup.sh
+sudo bash deploy/backup.sh
 ```
 
 برای اجرای خودکار هر روز ساعت ۰۲:۰۰، با دسترسی مدیر سرور وارد زمان‌بند cron شوید:
