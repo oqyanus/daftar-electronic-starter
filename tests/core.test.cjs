@@ -1346,7 +1346,7 @@ test('production preflight validates secrets, DNS, Docker, webhooks and compose 
   assert.match(preflight, /chmod 600 deploy\/env\.production/);
   assert.match(preflight, /POSTGRES_PASSWORD/);
   assert.match(preflight, /BETTER_AUTH_SECRET/);
-  assert.match(preflight, /64\}-character hexadecimal secret/);
+  assert.match(preflight, /64-character hexadecimal secret/);
   assert.match(preflight, /db_password.*auth_secret/);
   assert.match(preflight, /getent ahostsv4/);
   assert.match(preflight, /docker info/);
