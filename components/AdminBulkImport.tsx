@@ -78,6 +78,48 @@ export default function AdminBulkImport({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [executionSummary, setExecutionSummary] = useState<ExecutionSummary | null>(null);
+  const [featureEnabled, setFeatureEnabled] = useState(bulkImportEnabled);
+  const [featureBusy, setFeatureBusy] = useState(false);
+
+  async function toggleBulkImport() {
+    const nextValue = !featureEnabled;
+    if (nextValue && !bulkInvitationConfigured) {
+      setError('تا زمان پیکربندی پایگاه داده، احراز هویت، وب‌هوک پیامک و قالب دعوت، ورود گروهی فعال نمی‌شود.');
+      return;
+    }
+    if (nextValue && !window.confirm('ورود گروهی کاربران فعال شود؟ پس از آماده‌شدن پیش‌نمایش، ساخت حساب و ارسال دعوت OTP با تأیید جداگانه مدیر انجام خواهد شد.')) {
+      return;
+    }
+
+    setFeatureBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'bulk_user_import_enabled', value: nextValue }),
+      });
+      const result: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = result && typeof result === 'object' && typeof (result as Record<string, unknown>).error === 'string'
+          ? (result as { error: string }).error
+          : 'ذخیره وضعیت ورود گروهی انجام نشد.';
+        throw new Error(detail);
+      }
+      setFeatureEnabled(nextValue);
+      setPreview((current) => current
+        ? { ...current, accountCreationFeatureEnabled: nextValue, canCreateAccounts: nextValue && current.bulkInvitationConfigured }
+        : current);
+      setMessage(nextValue ? 'ورود گروهی فعال شد؛ اجرای هر فایل همچنان نیازمند تأیید جداگانه است.' : 'ورود گروهی متوقف شد؛ داده‌ها و گزارش‌های قبلی حذف نمی‌شوند.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تغییر وضعیت ورود گروهی انجام نشد.');
+    } finally {
+      setFeatureBusy(false);
+    }
+  }
 
   async function selectFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
