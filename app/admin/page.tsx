@@ -26,7 +26,7 @@ export default async function AdminPage() {
     }
     if (!(await isCurrentUserAdmin())) return <Notice title="دسترسی مجاز نیست" body="این حساب مجوز مدیریت DAAP را ندارد." />;
     const data = await getAdminPanelData();
-    return <AdminDashboard data={data} currentUserId={current.user.id} smsDeliveryConfigured={getCloudConfigStatus().smsDeliveryConfigured} />;
+    return <AdminDashboard data={data} currentUserId={current.user.id} smsDeliveryConfigured={getCloudConfigStatus().smsDeliveryConfigured} bulkInvitationConfigured={isBulkInvitationConfigured()} />;
   } catch {
     return <Notice title="داده‌های مدیریت در دسترس نیست" body="اتصال پایگاه داده یا ساختار جداول آماده نیست. هیچ مهاجرت یا تغییری در پایگاه داده به‌صورت خودکار اجرا نشده است." />;
   }
