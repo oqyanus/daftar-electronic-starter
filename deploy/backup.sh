@@ -29,13 +29,14 @@ DAAP_BACKUP_KEEP_DAYS="${DAAP_BACKUP_KEEP_DAYS:-14}"
 
 BACKUP_DIR="${DAAP_BACKUP_DIR:-/var/backups/daap}"
 
-for command_name in docker age date find mktemp mv chmod head; do
+for command_name in docker age date find mktemp mv chmod head rm; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
 done
 
+[[ ! -L "$BACKUP_DIR" ]] || fail "backup path must not be a symlink"
 mkdir -p -- "$BACKUP_DIR"
-chmod 700 "$BACKUP_DIR"
 [[ -d "$BACKUP_DIR" && ! -L "$BACKUP_DIR" ]] || fail "backup path must be a real directory, not a symlink"
+chmod 700 "$BACKUP_DIR"
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup_file="$BACKUP_DIR/daap-postgres-$timestamp.dump.age"
