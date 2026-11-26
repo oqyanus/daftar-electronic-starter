@@ -1336,3 +1336,26 @@ test('production deployment targets the selected DAAP app subdomain without inve
   assert.match(guide, /زیردامنه جداگانه.*api\.daap1\.com.*پیکربندی نشده/);
   assert.match(compose, /BETTER_AUTH_URL: https:\/\/\$\{DAAP_DOMAIN/);
 });
+
+
+test('production preflight validates secrets, DNS, Docker, webhooks and compose without printing secret values', () => {
+  const preflight = fs.readFileSync(path.join(__dirname, '../deploy/preflight.sh'), 'utf8');
+  const guide = fs.readFileSync(path.join(__dirname, '../deploy/README-FA.md'), 'utf8');
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/ci.yml'), 'utf8');
+
+  assert.match(preflight, /chmod 600 deploy\/env\.production/);
+  assert.match(preflight, /POSTGRES_PASSWORD/);
+  assert.match(preflight, /BETTER_AUTH_SECRET/);
+  assert.match(preflight, /64\}-character hexadecimal secret/);
+  assert.match(preflight, /db_password.*auth_secret/);
+  assert.match(preflight, /getent ahostsv4/);
+  assert.match(preflight, /docker info/);
+  assert.match(preflight, /docker compose.*config --quiet/);
+  assert.match(preflight, /validate_optional_webhook/);
+  assert.match(preflight, /must use HTTPS/);
+  assert.doesNotMatch(preflight, /printf[^\n]*\$(db_password|auth_secret)/);
+
+  assert.match(guide, /بررسی اجباری پیش از استقرار/);
+  assert.match(guide, /bash deploy\/preflight\.sh/);
+  assert.match(workflow, /bash -n deploy\/preflight\.sh deploy\/backup\.sh deploy\/restore\.sh/);
+});
