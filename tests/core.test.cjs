@@ -408,6 +408,26 @@ test('admin import history reports SMS invitations and keeps imported login/cont
   assert.ok(schema.includes("contactEmail: text('contact_email')"));
 });
 
+test('admin bulk-import toggle requires server readiness and uses the audited settings API', () => {
+  const adminPage = fs.readFileSync(path.join(__dirname, '../app/admin/page.tsx'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(__dirname, '../components/AdminDashboard.tsx'), 'utf8');
+  const importPanel = fs.readFileSync(path.join(__dirname, '../components/AdminBulkImport.tsx'), 'utf8');
+  const settingsRoute = fs.readFileSync(path.join(__dirname, '../app/api/admin/settings/route.ts'), 'utf8');
+
+  assert.ok(adminPage.includes("isBulkInvitationConfigured()"));
+  assert.ok(adminPage.includes("bulkInvitationConfigured={isBulkInvitationConfigured()}"));
+  assert.ok(dashboard.includes("bulkInvitationConfigured={bulkInvitationConfigured}"));
+  assert.ok(dashboard.includes("bulkImportEnabled={data.settings.find"));
+  assert.ok(importPanel.includes("key: 'bulk_user_import_enabled'"));
+  assert.ok(importPanel.includes("fetch('/api/admin/settings'"));
+  assert.ok(importPanel.includes("if (nextValue && !bulkInvitationConfigured)"));
+  assert.ok(importPanel.includes("window.confirm("));
+  assert.ok(importPanel.includes("featureEnabled ? 'توقف ورود گروهی' : 'فعال‌سازی ورود گروهی'"));
+  assert.ok(settingsRoute.includes("isPanelAdmin()"));
+  assert.ok(settingsRoute.includes("writePanelAudit"));
+  assert.ok(settingsRoute.includes("systemSettings"));
+});
+
 test('calculator respects precedence and Persian digits', () => {
   assert.equal(evaluateExpression('۱۲۵ + ۷۵ × ۳'), 350);
   assert.equal(evaluateExpression('(۱۲۵ + ۷۵) × ۳'), 600);
