@@ -5,6 +5,7 @@ import { hasCredentialPassword, isCurrentUserAdmin, isPasswordChangeRequired } f
 import ForcedPasswordChangePanel from '@/components/ForcedPasswordChangePanel';
 import { getAdminPanelData } from '@/lib/server/panels';
 import { getCloudConfigStatus } from '@/lib/server/cloud-config';
+import { isBulkInvitationConfigured } from '@/lib/server/bulk-import-invitations';
 import AdminDashboard from '@/components/AdminDashboard';
 
 export const dynamic = 'force-dynamic';
