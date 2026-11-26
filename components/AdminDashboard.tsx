@@ -55,7 +55,7 @@ const auditDetail = (event:Data['audits'][number]) => {
  return event.entityType ? 'بخش مرتبط: ' + event.entityType : 'رخداد سامانه';
 };
 
-export default function AdminDashboard({data,currentUserId,smsDeliveryConfigured=false}:{data:Data;currentUserId:string;smsDeliveryConfigured?:boolean}) {
+export default function AdminDashboard({data,currentUserId,smsDeliveryConfigured=false,bulkInvitationConfigured=false}:{data:Data;currentUserId:string;smsDeliveryConfigured?:boolean;bulkInvitationConfigured?:boolean}) {
  const [tab,setTab]=useState('overview'); const [busy,setBusy]=useState(''); const [message,setMessage]=useState(''); const [auditFilter,setAuditFilter]=useState('all');
  async function api(path:string,body:unknown,method='PATCH') {
   setBusy(path); setMessage('');
