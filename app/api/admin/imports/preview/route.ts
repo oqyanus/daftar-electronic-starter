@@ -8,6 +8,7 @@ import { getCloudConfigStatus } from '@/lib/server/cloud-config';
 import { validateBulkImportRows } from '@/lib/server/bulk-import-validation';
 import { isBulkInvitationConfigured } from '@/lib/server/bulk-import-invitations';
 
+import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ function safeFileName(value: unknown): string {
 }
 
 export async function POST(request: Request) {
+  if (!hasTrustedRequestOrigin(request)) return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403 });
   try {
     const actor = await getPanelActor();
     if (!actor) return NextResponse.json({ error: 'ورود لازم است.' }, { status: 401 });
