@@ -1322,3 +1322,17 @@ test('public health route exposes only generic dependency state and Docker waits
   assert.match(caddy, /Referrer-Policy "strict-origin-when-cross-origin"/);
   assert.match(caddy, /X-Frame-Options "SAMEORIGIN"/);
 });
+
+
+test('production deployment targets the selected DAAP app subdomain without inventing a separate API host', () => {
+  const envExample = fs.readFileSync(path.join(__dirname, '../deploy/env.production.example'), 'utf8');
+  const guide = fs.readFileSync(path.join(__dirname, '../deploy/README-FA.md'), 'utf8');
+  const compose = fs.readFileSync(path.join(__dirname, '../deploy/compose.yml'), 'utf8');
+
+  assert.match(envExample, /^DAAP_DOMAIN=app\.daap1\.com$/m);
+  assert.match(guide, /\`daap1\.com\`/);
+  assert.match(guide, /\`app\.daap1\.com\`/);
+  assert.match(guide, /app\.daap1\.com\/api\/\*/);
+  assert.match(guide, /زیردامنه جداگانه.*api\.daap1\.com.*پیکربندی نشده/);
+  assert.match(compose, /BETTER_AUTH_URL: https:\/\/\$\{DAAP_DOMAIN/);
+});
