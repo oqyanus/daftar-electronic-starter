@@ -1272,6 +1272,10 @@ test('VPS PostgreSQL backups are encrypted, retained safely, and restored only w
   assert.match(backup, /age-encryption\.org\/v1/);
   assert.match(backup, /-mtime.*DAAP_BACKUP_KEEP_DAYS/);
   assert.doesNotMatch(backup, /PGPASSWORD/);
+  assert.match(backup, /DAAP_BACKUP_RCLONE_REMOTE/);
+  assert.match(backup, /rclone copyto --immutable/);
+  assert.match(backup, /rclone check/);
+  assert.match(backup, /local encrypted backup exists, but off-site upload failed/);
 
   assert.match(restore, /DAAP_RESTORE_CONFIRM/);
   assert.match(restore, /OVERWRITE_DAAP_DATABASE/);
@@ -1283,9 +1287,13 @@ test('VPS PostgreSQL backups are encrypted, retained safely, and restored only w
 
   assert.match(backupExample, /DAAP_BACKUP_AGE_RECIPIENT=age1/);
   assert.match(backupExample, /DAAP_BACKUP_KEEP_DAYS=14/);
+  assert.match(backupExample, /DAAP_BACKUP_RCLONE_REMOTE=/);
   assert.doesNotMatch(backupExample, /AGE-SECRET-KEY/);
   assert.match(deploymentGuide, /کلید خصوصی/);
   assert.match(deploymentGuide, /خارج از سرور/);
+  assert.match(deploymentGuide, /rclone config/);
+  assert.match(deploymentGuide, /DAAP_BACKUP_RCLONE_REMOTE/);
+  assert.match(deploymentGuide, /Lifecycle/);
   assert.match(workflow, /bash -n deploy\/backup\.sh deploy\/restore\.sh/);
   assert.match(ignore, /deploy\/backup\.env/);
   assert.match(ignore, /\/backups\//);
