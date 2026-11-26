@@ -1413,8 +1413,8 @@ test('state-changing routes require an exact configured trusted Origin', () => {
   }
 });
 
-test('admin mutations and forced password rotation enforce shared trusted-origin checks', () => {
-  const routes = [
+test('all state-changing API routes enforce trusted-origin checks', () => {
+  const sharedGuardRoutes = [
     '../app/api/admin/settings/route.ts',
     '../app/api/admin/plans/route.ts',
     '../app/api/admin/plans/[id]/route.ts',
@@ -1430,9 +1430,29 @@ test('admin mutations and forced password rotation enforce shared trusted-origin
     '../app/api/account/password/force-change/route.ts',
   ];
 
-  for (const route of routes) {
+  for (const route of sharedGuardRoutes) {
     const source = fs.readFileSync(path.join(__dirname, route), 'utf8');
     assert.ok(source.includes("from '@/lib/server/request-security'"), route + ' must import shared request security');
     assert.ok(source.includes('hasTrustedRequestOrigin(request)'), route + ' must validate Origin before changing state');
+  }
+
+  const existingGuardRoutes = [
+    '../app/api/account/password/set/route.ts',
+    '../app/api/account/payments/sandbox/route.ts',
+    '../app/api/account/payments/sandbox/[id]/simulate/route.ts',
+    '../app/api/account/sessions/[id]/route.ts',
+    '../app/api/account/sessions/revoke-others/route.ts',
+    '../app/api/admin/imports/execute/route.ts',
+    '../app/api/admin/sandbox-payments/route.ts',
+    '../app/api/cloud/documents/route.ts',
+  ];
+
+  for (const route of existingGuardRoutes) {
+    const source = fs.readFileSync(path.join(__dirname, route), 'utf8');
+    assert.match(
+      source,
+      /isTrustedRequest\(request\)|isTrustedOrigin\(request\)|trustedOrigins\.includes\(origin\)/,
+      route + ' must enforce a configured trusted Origin',
+    );
   }
 });
