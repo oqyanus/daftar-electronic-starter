@@ -6,7 +6,9 @@ import { getDb } from '@/lib/server/db';
 import { currencies, planPrices, subscriptionPlans } from '@/lib/server/schema';
 import { parsePlanPriceInput } from '@/lib/server/plan-pricing';
 
+import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (!hasTrustedRequestOrigin(request)) return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403 });
   try {
     const actor = await getPanelActor();
     if (!actor) return NextResponse.json({ error: 'ورود لازم است.' }, { status: 401 });
