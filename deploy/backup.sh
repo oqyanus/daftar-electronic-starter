@@ -29,9 +29,14 @@ DAAP_BACKUP_KEEP_DAYS="${DAAP_BACKUP_KEEP_DAYS:-14}"
 
 BACKUP_DIR="${DAAP_BACKUP_DIR:-/var/backups/daap}"
 
-for command_name in docker age date find mktemp mv chmod head rm; do
+for command_name in docker age date find mktemp mv chmod head rm basename; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
 done
+
+if [[ -n "${DAAP_BACKUP_RCLONE_REMOTE:-}" ]]; then
+  command -v rclone >/dev/null 2>&1 || fail "rclone is required when DAAP_BACKUP_RCLONE_REMOTE is configured"
+  [[ "$DAAP_BACKUP_RCLONE_REMOTE" == *:* ]] || fail "DAAP_BACKUP_RCLONE_REMOTE must use rclone remote:path syntax"
+fi
 
 [[ ! -L "$BACKUP_DIR" ]] || fail "backup path must not be a symlink"
 mkdir -p -- "$BACKUP_DIR"
@@ -63,3 +68,15 @@ find "$BACKUP_DIR" -maxdepth 1 -type f -name 'daap-postgres-*.dump.age' \
   -mtime "+$DAAP_BACKUP_KEEP_DAYS" -delete
 
 printf 'Encrypted DAAP database backup created: %s\n' "$backup_file"
+
+# Optional off-site replication. The file is already age-encrypted before it leaves this VPS.
+if [[ -n "${DAAP_BACKUP_RCLONE_REMOTE:-}" ]]; then
+  remote_file="${DAAP_BACKUP_RCLONE_REMOTE%/}/$(basename -- "$backup_file")"
+  if ! rclone copyto --immutable "$backup_file" "$remote_file"; then
+    fail "local encrypted backup exists, but off-site upload failed: $remote_file"
+  fi
+  if ! rclone check "$backup_file" "$remote_file" --one-way; then
+    fail "off-site encrypted backup verification failed: $remote_file"
+  fi
+  printf 'Off-site encrypted backup verified: %s\n' "$remote_file"
+fi
