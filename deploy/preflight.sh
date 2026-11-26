@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${DAAP_ENV_FILE:-$ROOT_DIR/deploy/env.production}"
+COMPOSE_FILE="$ROOT_DIR/deploy/compose.yml"
+
+fail() {
+  printf 'DAAP preflight error: %s\n' "$*" >&2
+  exit 1
+}
+
+[[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || fail "production env file is missing or is a symlink: $ENV_FILE"
+
+mode="$(stat -c '%a' "$ENV_FILE")" || fail "cannot inspect production env file permissions"
+mode="${mode: -3}"
+[[ "$mode" =~ ^[0-7]{3}$ ]] || fail "cannot read production env file permissions"
+(( (8#$mode & 077) == 0 )) || fail "production env file is readable or writable by group/others; run chmod 600 deploy/env.production"
+
+read_env() {
+  local key="$1"
+  local line value=""
+  local count=0
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" == "$key="* ]] || continue
+    value="${line#*=}"
+    count=$((count + 1))
+  done < "$ENV_FILE"
+
+  (( count == 1 )) || fail "expected exactly one $key entry in $ENV_FILE"
+  printf '%s' "$value"
+}
+
+read_optional_env() {
+  local key="$1"
+  local line value=""
+  local count=0
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" == "$key="* ]] || continue
+    value="${line#*=}"
+    count=$((count + 1))
+  done < "$ENV_FILE"
+
+  (( count <= 1 )) || fail "duplicate $key entries in $ENV_FILE"
+  printf '%s' "$value"
+}
+
+domain="$(read_env DAAP_DOMAIN)"
+db_name="$(read_env POSTGRES_DB)"
+db_user="$(read_env POSTGRES_USER)"
+db_password="$(read_env POSTGRES_PASSWORD)"
+auth_secret="$(read_env BETTER_AUTH_SECRET)"
+
+[[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]] || fail "DAAP_DOMAIN must be a DNS hostname, not a URL or IP address"
+[[ "$domain" == *.* && "$domain" != .* && "$domain" != *. && "$domain" != *..* ]] || fail "DAAP_DOMAIN must be a fully qualified DNS hostname"
+[[ "$domain" =~ [A-Za-z] ]] || fail "DAAP_DOMAIN must contain a DNS name, not only numbers"
+IFS='.' read -r -a domain_labels <<< "$domain"
+for label in "${domain_labels[@]}"; do
+  [[ "$label" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || fail "DAAP_DOMAIN contains an invalid DNS label"
+done
+
+[[ "$db_name" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] || fail "POSTGRES_DB contains unsupported characters"
+[[ "$db_user" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] || fail "POSTGRES_USER contains unsupported characters"
+[[ "$db_password" =~ ^[A-Fa-f0-9]{64}$ ]] || fail "POSTGRES_PASSWORD must be a 64-character hexadecimal secret from openssl rand -hex 32"
+[[ "$auth_secret" =~ ^[A-Fa-f0-9]{64}$ ]] || fail "BETTER_AUTH_SECRET must be a different 64-character hexadecimal secret from openssl rand -hex 32"
+[[ "$db_password" != "$auth_secret" ]] || fail "POSTGRES_PASSWORD and BETTER_AUTH_SECRET must be different"
+[[ "$db_password" != *replace* && "$auth_secret" != *replace* ]] || fail "replace the example placeholder secrets before deployment"
+
+validate_optional_webhook() {
+  local label="$1"
+  local url_key="$2"
+  local token_key="$3"
+  local url token
+
+  url="$(read_optional_env "$url_key")"
+  token="$(read_optional_env "$token_key")"
+  if [[ -n "$url" || -n "$token" ]]; then
+    [[ "$url" == https://* ]] || fail "$label webhook must use HTTPS"
+    [[ -n "$token" ]] || fail "$label webhook token is missing"
+  fi
+}
+
+validate_optional_webhook "SMS" "DAAP_SMS_WEBHOOK_URL" "DAAP_SMS_WEBHOOK_TOKEN"
+validate_optional_webhook "Email" "DAAP_EMAIL_WEBHOOK_URL" "DAAP_EMAIL_WEBHOOK_TOKEN"
+
+for command_name in docker getent stat; do
+  command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
+done
+
+getent ahostsv4 "$domain" >/dev/null 2>&1 || fail "$domain does not currently resolve to an IPv4 address; configure its DNS A record first"
+docker info >/dev/null 2>&1 || fail "Docker Engine is not running or the current user cannot access it"
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --quiet || fail "Docker Compose configuration is invalid"
+
+printf 'DAAP preflight passed.\n'
+printf 'Domain resolves: %s\n' "$domain"
+printf 'Production secrets: present, distinct, and valid-format (values were not printed).\n'
+printf 'Docker Engine and production Compose configuration: ready.\n'
+printf 'Before launch, confirm the DNS A record points to this VPS and TCP ports 80/443 are open.\n'
