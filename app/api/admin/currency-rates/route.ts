@@ -6,7 +6,9 @@ import { getDb } from '@/lib/server/db';
 import { currencies, currencyExchangeRates } from '@/lib/server/schema';
 import { parseExchangeRateInput } from '@/lib/server/finance-validation';
 
+import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
 export async function POST(request: Request) {
+  if (!hasTrustedRequestOrigin(request)) return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403 });
   try {
     const actor = await getPanelActor();
     if (!actor) return NextResponse.json({ error: 'ورود لازم است.' }, { status: 401 });
