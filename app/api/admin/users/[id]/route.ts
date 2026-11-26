@@ -4,7 +4,9 @@ import { getPanelActor, isPanelAdmin, writePanelAudit } from '@/lib/server/panel
 import { getDb } from '@/lib/server/db';
 import { user } from '@/lib/server/schema';
 
+import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (!hasTrustedRequestOrigin(request)) return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403 });
   try {
     const actor = await getPanelActor();
     if (!actor) return NextResponse.json({ error: 'ورود لازم است.' }, { status: 401 });
