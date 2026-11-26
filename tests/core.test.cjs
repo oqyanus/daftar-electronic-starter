@@ -1379,3 +1379,60 @@ test('production preflight validates secrets, DNS, Docker, webhooks and compose 
   assert.match(guide, /bash deploy\/preflight\.sh/);
   assert.match(workflow, /bash -n deploy\/preflight\.sh deploy\/backup\.sh deploy\/restore\.sh/);
 });
+
+
+test('state-changing routes require an exact configured trusted Origin', () => {
+  const { hasTrustedRequestOrigin } = require('../.test-build/server/request-security.js');
+  const previous = {
+    NODE_ENV: process.env.NODE_ENV,
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+    BETTER_AUTH_TRUSTED_ORIGINS: process.env.BETTER_AUTH_TRUSTED_ORIGINS,
+  };
+
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.BETTER_AUTH_URL = 'https://app.daap1.com';
+    process.env.BETTER_AUTH_TRUSTED_ORIGINS = 'https://staff.daap1.com';
+
+    const requestWithOrigin = (origin) => new Request('https://app.daap1.com/api/admin/settings', {
+      method: 'PATCH',
+      headers: origin === undefined ? {} : { Origin: origin },
+    });
+
+    assert.equal(hasTrustedRequestOrigin(requestWithOrigin('https://app.daap1.com')), true);
+    assert.equal(hasTrustedRequestOrigin(requestWithOrigin('https://staff.daap1.com')), true);
+    assert.equal(hasTrustedRequestOrigin(requestWithOrigin('https://app.daap1.com.evil.test')), false);
+    assert.equal(hasTrustedRequestOrigin(requestWithOrigin('https://app.daap1.com/extra')), false);
+    assert.equal(hasTrustedRequestOrigin(requestWithOrigin(undefined)), false);
+    assert.equal(hasTrustedRequestOrigin(requestWithOrigin('not-a-url')), false);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('admin mutations and forced password rotation enforce shared trusted-origin checks', () => {
+  const routes = [
+    '../app/api/admin/settings/route.ts',
+    '../app/api/admin/plans/route.ts',
+    '../app/api/admin/plans/[id]/route.ts',
+    '../app/api/admin/plans/[id]/prices/route.ts',
+    '../app/api/admin/currencies/route.ts',
+    '../app/api/admin/currencies/[code]/route.ts',
+    '../app/api/admin/currency-rates/route.ts',
+    '../app/api/admin/payment-providers/route.ts',
+    '../app/api/admin/payment-providers/[id]/route.ts',
+    '../app/api/admin/payments/[id]/route.ts',
+    '../app/api/admin/subscriptions/[id]/route.ts',
+    '../app/api/admin/imports/preview/route.ts',
+    '../app/api/account/password/force-change/route.ts',
+  ];
+
+  for (const route of routes) {
+    const source = fs.readFileSync(path.join(__dirname, route), 'utf8');
+    assert.ok(source.includes("from '@/lib/server/request-security'"), route + ' must import shared request security');
+    assert.ok(source.includes('hasTrustedRequestOrigin(request)'), route + ' must validate Origin before changing state');
+  }
+});
