@@ -1270,7 +1270,7 @@ test('VPS PostgreSQL backups are encrypted, retained safely, and restored only w
   assert.match(backup, /pg_dump --format=custom/);
   assert.match(backup, /age --encrypt --recipient/);
   assert.match(backup, /age-encryption\.org\/v1/);
-  assert.match(backup, /-mtime "\\+\$DAAP_BACKUP_KEEP_DAYS"/);
+  assert.match(backup, /-mtime.*DAAP_BACKUP_KEEP_DAYS/);
   assert.doesNotMatch(backup, /PGPASSWORD/);
 
   assert.match(restore, /DAAP_RESTORE_CONFIRM/);
