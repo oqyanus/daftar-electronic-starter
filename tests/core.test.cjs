@@ -1255,3 +1255,38 @@ test('VPS deployment bundle keeps PostgreSQL private and configures HTTPS revers
   assert.match(example, /BETTER_AUTH_SECRET=/);
   assert.match(ignore, /deploy\/env\.production/);
 });
+
+
+test('VPS PostgreSQL backups are encrypted, retained safely, and restored only with explicit confirmation', () => {
+  const backup = fs.readFileSync(path.join(__dirname, '../deploy/backup.sh'), 'utf8');
+  const restore = fs.readFileSync(path.join(__dirname, '../deploy/restore.sh'), 'utf8');
+  const backupExample = fs.readFileSync(path.join(__dirname, '../deploy/backup.env.example'), 'utf8');
+  const deploymentGuide = fs.readFileSync(path.join(__dirname, '../deploy/README-FA.md'), 'utf8');
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/ci.yml'), 'utf8');
+  const ignore = fs.readFileSync(path.join(__dirname, '../.gitignore'), 'utf8');
+
+  assert.match(backup, /set -Eeuo pipefail/);
+  assert.match(backup, /umask 077/);
+  assert.match(backup, /pg_dump --format=custom/);
+  assert.match(backup, /age --encrypt --recipient/);
+  assert.match(backup, /age-encryption\.org\/v1/);
+  assert.match(backup, /-mtime.*DAAP_BACKUP_KEEP_DAYS/);
+  assert.doesNotMatch(backup, /PGPASSWORD/);
+
+  assert.match(restore, /DAAP_RESTORE_CONFIRM/);
+  assert.match(restore, /OVERWRITE_DAAP_DATABASE/);
+  assert.match(restore, /deploy\/backup\.sh/);
+  assert.match(restore, /compose stop app/);
+  assert.match(restore, /age --decrypt --identity/);
+  assert.match(restore, /--single-transaction/);
+  assert.match(restore, /compose start app/);
+
+  assert.match(backupExample, /DAAP_BACKUP_AGE_RECIPIENT=age1/);
+  assert.match(backupExample, /DAAP_BACKUP_KEEP_DAYS=14/);
+  assert.doesNotMatch(backupExample, /AGE-SECRET-KEY/);
+  assert.match(deploymentGuide, /کلید خصوصی/);
+  assert.match(deploymentGuide, /خارج از سرور/);
+  assert.match(workflow, /bash -n deploy\/backup\.sh deploy\/restore\.sh/);
+  assert.match(ignore, /deploy\/backup\.env/);
+  assert.match(ignore, /\/backups\//);
+});
