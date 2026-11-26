@@ -1298,3 +1298,27 @@ test('VPS PostgreSQL backups are encrypted, retained safely, and restored only w
   assert.match(ignore, /deploy\/backup\.env/);
   assert.match(ignore, /\/backups\//);
 });
+
+
+test('public health route exposes only generic dependency state and Docker waits for app readiness', () => {
+  const health = fs.readFileSync(path.join(__dirname, '../app/api/health/route.ts'), 'utf8');
+  const compose = fs.readFileSync(path.join(__dirname, '../deploy/compose.yml'), 'utf8');
+  const caddy = fs.readFileSync(path.join(__dirname, '../deploy/Caddyfile'), 'utf8');
+
+  assert.match(health, /getPool\(\)\.query\('SELECT 1'\)/);
+  assert.match(health, /status: 'ok'/);
+  assert.match(health, /database: 'connected'/);
+  assert.match(health, /status: 'unavailable'/);
+  assert.match(health, /status: 503/);
+  assert.match(health, /Cache-Control/);
+  assert.doesNotMatch(health, /emailDelivery|smsDelivery|authReady|needs_auth_configuration|needs_provider_configuration/);
+
+  assert.match(compose, /fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)/);
+  assert.match(compose, /start_period: 90s/);
+  assert.match(compose, /condition: service_healthy/);
+
+  assert.match(caddy, /Strict-Transport-Security "max-age=31536000"/);
+  assert.match(caddy, /X-Content-Type-Options "nosniff"/);
+  assert.match(caddy, /Referrer-Policy "strict-origin-when-cross-origin"/);
+  assert.match(caddy, /X-Frame-Options "SAMEORIGIN"/);
+});
