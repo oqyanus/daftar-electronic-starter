@@ -7,12 +7,14 @@ import { getDb } from '@/lib/server/db';
 import { account as authAccount, auditLogs, user } from '@/lib/server/schema';
 import { validatePasswordRotationPayload } from '@/lib/server/password-rotation';
 
+import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: Request) {
+  if (!hasTrustedRequestOrigin(request)) return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403, headers: noStore });
   let credentialChanged = false;
   if (!isCloudAuthConfigured()) {
     return NextResponse.json({ error: 'سرویس حساب ابری هنوز پیکربندی نشده است.' }, { status: 503, headers: noStore });
