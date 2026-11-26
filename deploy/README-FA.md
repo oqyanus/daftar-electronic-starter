@@ -120,7 +120,7 @@ sudo crontab -e
 فایل کلید خصوصی را از محل امن در دسترس محیط بازیابی قرار دهید، دسترسی آن را محدود کنید و پس از کار آن را از VPS پاک کنید. سپس دستور زیر را با مسیر واقعی کلید و فایل پشتیبان اجرا کنید:
 
 ```bash
-DAAP_BACKUP_AGE_IDENTITY=/secure/path/daap-backup-identity.txt DAAP_RESTORE_CONFIRM=OVERWRITE_DAAP_DATABASE bash deploy/restore.sh /var/backups/daap/daap-postgres-YYYYMMDDTHHMMSSZ.dump.age
+sudo env DAAP_BACKUP_AGE_IDENTITY=/secure/path/daap-backup-identity.txt DAAP_RESTORE_CONFIRM=OVERWRITE_DAAP_DATABASE bash deploy/restore.sh /var/backups/daap/daap-postgres-YYYYMMDDTHHMMSSZ.dump.age
 ```
 
 این عملیات را فقط برای نسخه‌ای انجام دهید که متعلق به همین پروژه و سازگار با نسخه برنامه باشد. کلید خصوصی را در پیام، GitHub یا فایل‌های عمومی ارسال نکنید.
