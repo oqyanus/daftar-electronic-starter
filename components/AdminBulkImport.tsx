@@ -64,9 +64,13 @@ const reportNumber = (report: Record<string, unknown>, key: string): number => {
 export default function AdminBulkImport({
   imports,
   smsDeliveryConfigured,
+  bulkInvitationConfigured,
+  bulkImportEnabled,
 }: {
   imports: ImportHistory[];
   smsDeliveryConfigured: boolean;
+  bulkInvitationConfigured: boolean;
+  bulkImportEnabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [fileName, setFileName] = useState('');
