@@ -1294,7 +1294,7 @@ test('VPS PostgreSQL backups are encrypted, retained safely, and restored only w
   assert.match(deploymentGuide, /rclone config/);
   assert.match(deploymentGuide, /DAAP_BACKUP_RCLONE_REMOTE/);
   assert.match(deploymentGuide, /Lifecycle/);
-  assert.match(workflow, /bash -n deploy\/backup\.sh deploy\/restore\.sh/);
+  assert.match(workflow, /bash -n deploy\/preflight\.sh deploy\/backup\.sh deploy\/restore\.sh/);
   assert.match(ignore, /deploy\/backup\.env/);
   assert.match(ignore, /\/backups\//);
 });
