@@ -212,7 +212,13 @@ export default function AdminBulkImport({
         <p className="daap-panel-muted">فایل .xlsx را بارگذاری کن. ستون‌های «نام» و «شماره موبایل» الزامی‌اند و ستون «ایمیل» اختیاری است. فایل‌های قدیمی .xls پشتیبانی نمی‌شوند؛ آن‌ها را ابتدا با Excel به .xlsx تبدیل کن.</p>
         <div className="daap-panel-import-readiness">
           <span><ShieldCheck size={17}/> وضعیت پیامک: {smsDeliveryConfigured ? 'ارائه‌دهنده پیامک پیکربندی شده است' : 'ارائه‌دهنده پیامک هنوز پیکربندی نشده است'}</span>
-          <small>حساب‌ها فقط پس از تأیید مدیر ساخته می‌شوند. پیامک فقط راه ورود با کد یک‌بارمصرف را اعلام می‌کند؛ رمز و کد ورود در پیام دعوت قرار نمی‌گیرند.</small>
+          <span>آمادگی دعوت گروهی: {bulkInvitationConfigured ? 'پایگاه داده، احراز هویت و قالب دعوت آماده‌اند' : 'تنظیمات کامل نشده است'}</span>
+          <span>وضعیت ورود گروهی: {featureEnabled ? 'فعال' : 'متوقف'}</span>
+          <button type="button" className="daap-panel-action" onClick={() => void toggleBulkImport()} disabled={featureBusy || (!featureEnabled && !bulkInvitationConfigured)}>
+            {featureBusy ? 'در حال ذخیره…' : featureEnabled ? 'توقف ورود گروهی' : 'فعال‌سازی ورود گروهی'}
+          </button>
+          <small>فعال‌سازی این گزینه به‌تنهایی حسابی ایجاد نمی‌کند. ساخت حساب و ارسال هر دسته دعوت، پس از پیش‌نمایش و تأیید جداگانه مدیر انجام می‌شود.</small>
+          <small>هیچ رمز عبور یا کد یک‌بارمصرفی در پیامک ارسال نمی‌شود؛ کاربر با OTP وارد می‌شود و خودش رمز شخصی می‌سازد.</small>
         </div>
         <label className="daap-panel-import-file">
           <UploadCloud size={20}/>
