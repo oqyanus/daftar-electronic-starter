@@ -10,6 +10,10 @@ fail() {
   exit 1
 }
 
+warn() {
+  printf 'DAAP preflight warning: %s\n' "$*" >&2
+}
+
 [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || fail "production env file is missing or is a symlink: $ENV_FILE"
 
 mode="$(stat -c '%a' "$ENV_FILE")" || fail "cannot inspect production env file permissions"
@@ -95,7 +99,21 @@ getent ahostsv4 "$domain" >/dev/null 2>&1 || fail "$domain does not currently re
 docker info >/dev/null 2>&1 || fail "Docker Engine is not running or the current user cannot access it"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --quiet || fail "Docker Compose configuration is invalid"
 
-printf 'DAAP preflight passed.\n'
+# The initial DAAP VPS plan has 4 GiB RAM and a 30 GiB disk. Warn about
+# low headroom before an image build; do not block operators automatically.
+if [[ -r /proc/meminfo ]]; then
+  available_memory_kb="$(awk '$1 == "MemAvailable:" { print $2 }' /proc/meminfo)"
+  if [[ "$available_memory_kb" =~ ^[0-9]+$ ]] && (( available_memory_kb < 1048576 )); then
+    warn "less than 1 GiB RAM is currently available; postpone the image build or investigate memory pressure"
+  fi
+fi
+
+disk_free_kb="$(df -Pk "$ROOT_DIR" | awk 'NR == 2 { print $4 }')"
+if [[ "$disk_free_kb" =~ ^[0-9]+$ ]] && (( disk_free_kb < 8388608 )); then
+  warn "less than 8 GiB disk space is free on the project filesystem; inspect Docker images, database and backup space before building"
+fi
+
+printf 'DAAP preflight passed.\\n'
 printf 'Domain resolves: %s\n' "$domain"
 printf 'Production secrets: present, distinct, and valid-format (values were not printed).\n'
 printf 'Docker Engine and production Compose configuration: ready.\n'
