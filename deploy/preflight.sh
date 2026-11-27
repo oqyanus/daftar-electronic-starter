@@ -113,7 +113,7 @@ if [[ "$disk_free_kb" =~ ^[0-9]+$ ]] && (( disk_free_kb < 8388608 )); then
   warn "less than 8 GiB disk space is free on the project filesystem; inspect Docker images, database and backup space before building"
 fi
 
-printf 'DAAP preflight passed.\\n'
+printf 'DAAP preflight passed.\n'
 printf 'Domain resolves: %s\n' "$domain"
 printf 'Production secrets: present, distinct, and valid-format (values were not printed).\n'
 printf 'Docker Engine and production Compose configuration: ready.\n'
