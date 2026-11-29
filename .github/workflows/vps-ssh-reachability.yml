@@ -1,10 +1,13 @@
 name: VPS SSH reachability check
 
 on:
-  push:
-    branches:
-      - "codex/bugfix-notebook-opening-race"
   workflow_dispatch:
+    inputs:
+      port:
+        description: "TCP port to test on the DAAP VPS"
+        required: true
+        type: string
+        default: "9011"
 
 permissions:
   contents: read
@@ -17,11 +20,16 @@ jobs:
     steps:
       - name: Test TCP connectivity to DAAP VPS
         shell: bash
+        env:
+          TARGET_PORT: ${{ inputs.port || '9011' }}
         run: |
           node <<'NODE'
           const net = require('node:net');
           const host = '87.248.150.5';
-          const port = 9011;
+          const port = Number(process.env.TARGET_PORT || '9011');
+          if (!Number.isInteger(port) || port < 1 || port > 65535) {
+            throw new Error('TARGET_PORT must be an integer from 1 to 65535.');
+          }
           const socket = net.createConnection({ host, port });
           let finished = false;
 
