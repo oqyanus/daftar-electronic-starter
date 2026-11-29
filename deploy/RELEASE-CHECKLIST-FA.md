@@ -51,7 +51,10 @@
 - [ ] فایل `deploy/env.production` فقط روی VPS ساخته شود و مجوز آن `600` باشد.
 - [ ] برای `POSTGRES_PASSWORD` و `BETTER_AUTH_SECRET` دو مقدار تصادفی و مستقل تولید شود.
 - [ ] هیچ Secret، کلید خصوصی، رمز یا token در GitHub، تیکت عمومی یا گفت‌وگوی پشتیبانی ثبت نشود.
-- [ ] webhook پیامک و ایمیل با HTTPS و token جداگانه تنظیم شود.
+- [ ] `DAAP_SMS_PROVIDER` صریحاً روی `kavenegar` یا `webhook` تنظیم شود.
+- [ ] در حالت `kavenegar`، کلید `DAAP_SMS_API_KEY` فقط در فایل محرمانه VPS ثبت شود و `DAAP_SMS_TEMPLATE` دقیقاً با نام قالب VerifyLookup تأییدشده مطابقت داشته باشد؛ قالب باید متغیر `%token` را داشته باشد.
+- [ ] در حالت `webhook`، `DAAP_SMS_WEBHOOK_URL` از نوع HTTPS و `DAAP_SMS_WEBHOOK_TOKEN` غیرخالی باشد.
+- [ ] webhook ایمیل با HTTPS و token جداگانه برای تأیید ایمیل و ثبت‌نام نخستین مدیر تنظیم شود.
 - [ ] قالب OTP ورود و قالب دعوت گروهی کاربران از یکدیگر تفکیک شوند.
 - [ ] `DAAP_SMS_IMPORT_TEMPLATE` فقط پس از تأیید متن و قالب پیامک دعوت تنظیم شود.
 - [ ] ارسال واقعی پیامک و ایمیل با حساب آزمایشی و شماره/نشانی تحت کنترل مالک آزمایش شود.
