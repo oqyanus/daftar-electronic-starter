@@ -67,3 +67,8 @@ jobs:
             }
           });
           '
+
+      - name: Verify private deployment files are excluded from Docker build
+        run: |
+          grep -Fxq 'deploy/env.production' .dockerignore
+          grep -Fxq 'deploy/backup.env' .dockerignore
