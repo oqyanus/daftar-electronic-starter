@@ -102,10 +102,19 @@ export function getCloudConfigStatus(
     env.DAAP_EMAIL_WEBHOOK_TOKEN?.trim()
     && isSafeWebhookEndpoint(env.DAAP_EMAIL_WEBHOOK_URL, env),
   );
-  const smsDeliveryConfigured = Boolean(
-    env.DAAP_SMS_WEBHOOK_TOKEN?.trim()
-    && isSafeWebhookEndpoint(env.DAAP_SMS_WEBHOOK_URL, env),
-  );
+  const smsProvider = (env.DAAP_SMS_PROVIDER || 'webhook').trim().toLowerCase();
+  const smsDeliveryConfigured = smsProvider === 'kavenegar'
+    ? Boolean(
+      env.DAAP_SMS_API_KEY?.trim()
+      && !/\\s/.test(env.DAAP_SMS_API_KEY)
+      && /^[A-Za-z][A-Za-z0-9-]{2,49}$/.test(env.DAAP_SMS_TEMPLATE || 'daaplogin'),
+    )
+    : smsProvider === 'webhook'
+      ? Boolean(
+        env.DAAP_SMS_WEBHOOK_TOKEN?.trim()
+        && isSafeWebhookEndpoint(env.DAAP_SMS_WEBHOOK_URL, env),
+      )
+      : false;
 
   const authReady = databaseConfigured
     && authSecretConfigured
