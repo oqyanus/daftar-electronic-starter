@@ -49,3 +49,21 @@ jobs:
 
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
+
+      - name: Verify SMS and email provider environment wiring
+        run: |
+          docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --format json \
+            | node -e '
+          let input = "";
+          process.stdin.setEncoding("utf8");
+          process.stdin.on("data", (chunk) => { input += chunk; });
+          process.stdin.on("end", () => {
+            const environment = JSON.parse(input).services?.app?.environment ?? {};
+            if (environment.DAAP_SMS_PROVIDER !== "kavenegar" || !("DAAP_SMS_API_KEY" in environment)) {
+              throw new Error("Kavenegar provider variables are not passed to the app container");
+            }
+            if (!("DAAP_EMAIL_WEBHOOK_URL" in environment) || !("DAAP_EMAIL_WEBHOOK_TOKEN" in environment)) {
+              throw new Error("Email verification variables are not passed to the app container");
+            }
+          });
+          '
