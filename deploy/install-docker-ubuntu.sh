@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 fail() {
-  printf 'DAAP Docker install error: %s\\n' "$*" >&2
+  printf 'DAAP Docker install error: %s\n' "$*" >&2
   exit 1
 }
 
@@ -34,4 +34,4 @@ systemctl enable --now docker
 docker --version
 docker compose version
 docker buildx version
-printf 'Ubuntu-packaged Docker Engine, Buildx and Docker Compose are installed; the Docker service is active.\\n'
+printf 'Ubuntu-packaged Docker Engine, Buildx and Docker Compose are installed; the Docker service is active.\n'
