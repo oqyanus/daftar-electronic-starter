@@ -88,8 +88,37 @@ validate_optional_webhook() {
   fi
 }
 
+sms_provider="$(read_optional_env DAAP_SMS_PROVIDER)"
+sms_api_key="$(read_optional_env DAAP_SMS_API_KEY)"
+sms_template="$(read_optional_env DAAP_SMS_TEMPLATE)"
+sms_provider="${sms_provider:-webhook}"
+sms_provider="${sms_provider,,}"
+
+case "$sms_provider" in
+  kavenegar)
+    [[ -n "$sms_api_key" ]] || fail "DAAP_SMS_API_KEY is required when DAAP_SMS_PROVIDER=kavenegar"
+    [[ "${#sms_api_key}" -le 256 && ! "$sms_api_key" =~ [[:space:]] ]] || fail "DAAP_SMS_API_KEY has an invalid format"
+    sms_template="${sms_template:-daaplogin}"
+    [[ "$sms_template" =~ ^[A-Za-z][A-Za-z0-9-]{2,49}$ ]] || fail "DAAP_SMS_TEMPLATE has an invalid Kavenegar template format"
+    ;;
+  webhook)
+    sms_webhook_url="$(read_optional_env DAAP_SMS_WEBHOOK_URL)"
+    sms_webhook_token="$(read_optional_env DAAP_SMS_WEBHOOK_TOKEN)"
+    [[ "$sms_webhook_url" == https://* ]] || fail "DAAP_SMS_WEBHOOK_URL must use HTTPS when DAAP_SMS_PROVIDER=webhook"
+    [[ -n "$sms_webhook_token" ]] || fail "DAAP_SMS_WEBHOOK_TOKEN is required when DAAP_SMS_PROVIDER=webhook"
+    ;;
+  *)
+    fail "DAAP_SMS_PROVIDER must be either kavenegar or webhook"
+    ;;
+esac
+
 validate_optional_webhook "SMS" "DAAP_SMS_WEBHOOK_URL" "DAAP_SMS_WEBHOOK_TOKEN"
 validate_optional_webhook "Email" "DAAP_EMAIL_WEBHOOK_URL" "DAAP_EMAIL_WEBHOOK_TOKEN"
+
+email_webhook_url="$(read_optional_env DAAP_EMAIL_WEBHOOK_URL)"
+email_webhook_token="$(read_optional_env DAAP_EMAIL_WEBHOOK_TOKEN)"
+[[ "$email_webhook_url" == https://* ]] || fail "DAAP_EMAIL_WEBHOOK_URL must use HTTPS; email verification is required for the initial admin account"
+[[ -n "$email_webhook_token" ]] || fail "DAAP_EMAIL_WEBHOOK_TOKEN is required for email verification and initial admin registration"
 
 for command_name in docker getent stat; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
