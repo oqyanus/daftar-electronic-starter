@@ -10,5 +10,8 @@ coverage
 .env.*
 .env.local
 deploy/env.production
+deploy/backup.env
+backups/
+*.dump.age
 native/android-app/.gradle
 native/android-app/**/build
