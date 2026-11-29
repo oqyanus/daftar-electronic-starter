@@ -45,7 +45,9 @@ jobs:
         run: npm run build
 
       - name: Validate encrypted backup scripts
-        run: bash -n deploy/install-docker-ubuntu.sh deploy/preflight.sh deploy/backup.sh deploy/restore.sh
+        run: |
+          bash -n deploy/preflight.sh deploy/backup.sh deploy/restore.sh
+          bash -n deploy/install-docker-ubuntu.sh
 
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
