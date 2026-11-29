@@ -90,6 +90,39 @@ test('provider readiness requires both a valid endpoint and a non-empty bearer t
   assert.equal(insecureEmail.messagingReady, false);
 });
 
+test('Kavenegar SMS readiness requires an API key and a valid approved template name', () => {
+  const kavenegar = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_SMS_PROVIDER: 'kavenegar',
+    DAAP_SMS_API_KEY: 'kavenegar-test-api-key',
+    DAAP_SMS_TEMPLATE: 'daaplogin',
+    DAAP_SMS_WEBHOOK_URL: '',
+    DAAP_SMS_WEBHOOK_TOKEN: '',
+  });
+  assert.equal(kavenegar.smsDeliveryConfigured, true);
+  assert.equal(kavenegar.messagingReady, true);
+
+  const missingKey = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_SMS_PROVIDER: 'kavenegar',
+    DAAP_SMS_API_KEY: '',
+    DAAP_SMS_TEMPLATE: 'daaplogin',
+    DAAP_SMS_WEBHOOK_URL: '',
+    DAAP_SMS_WEBHOOK_TOKEN: '',
+  });
+  assert.equal(missingKey.smsDeliveryConfigured, false);
+
+  const invalidTemplate = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_SMS_PROVIDER: 'kavenegar',
+    DAAP_SMS_API_KEY: 'kavenegar-test-api-key',
+    DAAP_SMS_TEMPLATE: 'DAAP_LOGIN',
+    DAAP_SMS_WEBHOOK_URL: '',
+    DAAP_SMS_WEBHOOK_TOKEN: '',
+  });
+  assert.equal(invalidTemplate.smsDeliveryConfigured, false);
+});
+
 test('readiness output contains booleans only and never echoes configured secrets or URLs', () => {
   const status = getCloudConfigStatus(productionEnv);
   const serialized = JSON.stringify(status);
