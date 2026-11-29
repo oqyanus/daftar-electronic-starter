@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 fail() {
-  printf 'DAAP Docker install error: %s\n' "$*" >&2
+  printf 'DAAP Docker install error: %s\\n' "$*" >&2
   exit 1
 }
 
@@ -23,33 +23,15 @@ esac
 architecture="$(dpkg --print-architecture)"
 case "$architecture" in
   amd64|arm64|armhf|ppc64el|s390x) ;;
-  *) fail "unsupported CPU architecture for the Docker apt repository: $architecture" ;;
+  *) fail "unsupported CPU architecture: $architecture" ;;
 esac
 
-suite="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
-[[ -n "$suite" ]] || fail "Ubuntu release codename could not be detected"
-
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y ca-certificates curl
-
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-chmod a+r /etc/apt/keyrings/docker.asc
-
-cat > /etc/apt/sources.list.d/docker.sources <<EOF
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: $suite
-Components: stable
-Architectures: $architecture
-Signed-By: /etc/apt/keyrings/docker.asc
-EOF
-
-apt-get update
-apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+apt-get update -o Acquire::Retries=2
+apt-get install -y ca-certificates curl docker.io docker-buildx docker-compose-v2
 systemctl enable --now docker
 
 docker --version
 docker compose version
-printf 'Docker Engine and Docker Compose are installed and the Docker service is active.\n'
+docker buildx version
+printf 'Ubuntu-packaged Docker Engine, Buildx and Docker Compose are installed; the Docker service is active.\\n'
