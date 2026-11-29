@@ -6,6 +6,7 @@ import { admin, phoneNumber } from 'better-auth/plugins';
 import { getDb, isDatabaseConfigured } from './db';
 import { auditLogs, authSchema } from './schema';
 import { getCloudConfigStatus, isSafeWebhookEndpoint, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
+import { sendKavenegarOtp } from './kavenegar';
 
 function requiredSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
@@ -115,6 +116,18 @@ function createAuthInstance() {
           getTempName: (phone) => 'کاربر ' + phone.slice(-4),
         },
         sendOTP: async ({ phoneNumber: phone, code }) => {
+          const provider = (process.env.DAAP_SMS_PROVIDER || 'webhook').trim().toLowerCase();
+          if (provider === 'kavenegar') {
+            await sendKavenegarOtp({
+              apiKey: process.env.DAAP_SMS_API_KEY || '',
+              receptor: phone,
+              token: code,
+              template: process.env.DAAP_SMS_TEMPLATE || 'daaplogin',
+            });
+            return;
+          }
+          if (provider !== 'webhook') throw new Error('DAAP_SMS_PROVIDER_UNSUPPORTED');
+
           const sender = process.env.DAAP_SMS_SENDER || 'DAAP';
           await deliverWebhook(
             process.env.DAAP_SMS_WEBHOOK_URL,
