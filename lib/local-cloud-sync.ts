@@ -620,7 +620,7 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
       let completedRefresh = false;
       for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
         const url = `${API_PATH}?limit=${PAGE_SIZE}${refreshCursor ? `&cursor=${encodeURIComponent(refreshCursor)}` : ''}`;
-        const response = await fetcher(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+        const response = await fetcher(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: deviceHeaders });
         if (!response.ok) {
           const code = await readErrorCode(response);
           throw new Error(httpErrorMessage(response.status, code));
