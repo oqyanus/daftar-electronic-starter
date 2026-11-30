@@ -1443,6 +1443,15 @@ test('cloud document API requires a registered device key for every authenticate
   assert.match(client, /X-DAAP-Device-Key/);
 });
 
+test('admin role changes cannot remove the last active administrator concurrently', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../app/api/admin/users/[id]/route.ts'), 'utf8');
+  assert.match(source, /pg_advisory_xact_lock\(hashtext\('daap-admin-active-role-guard'\)\)/);
+  assert.match(source, /\.for\('update'\)/);
+  assert.match(source, /activeAdmins\.length <= 1/);
+  assert.match(source, /await tx\.insert\(auditLogs\)/);
+  assert.match(source, /db\.transaction\(async \(tx\)/);
+});
+
 test('all state-changing API routes enforce trusted-origin checks', () => {
   const sharedGuardRoutes = [
     '../app/api/admin/settings/route.ts',
