@@ -8,7 +8,7 @@ import {
 
 export async function getAccountPanelData(userId: string) {
   const db = getDb();
-  const [subs, payments, devices, memberships, docs, plans, prices, sandboxSetting, sandboxProviderRows] = await Promise.all([
+  const [subs, payments, devices, memberships, docs, plans, prices, sandboxSetting, sandboxProviderRows, freeTrialRows] = await Promise.all([
     db.select({ id: subscriptions.id, status: subscriptions.status, amount: subscriptions.amount, currencyCode: subscriptions.currencyCode, startsAt: subscriptions.startsAt, endsAt: subscriptions.endsAt, createdAt: subscriptions.createdAt, planTitle: subscriptionPlans.title, planTier: subscriptionPlans.tier })
       .from(subscriptions).leftJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id)).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(20),
     db.select({ id: paymentTransactions.id, provider: paymentTransactions.provider, amount: paymentTransactions.amount, currencyCode: paymentTransactions.currencyCode, status: paymentTransactions.status, providerReference: paymentTransactions.providerReference, createdAt: paymentTransactions.createdAt })
@@ -34,6 +34,10 @@ export async function getAccountPanelData(userId: string) {
     }).from(paymentProviders)
       .where(and(eq(paymentProviders.enabled, true), eq(paymentProviders.providerType, 'sandbox')))
       .orderBy(paymentProviders.title).limit(20),
+    db.select({ id: subscriptions.id }).from(subscriptions)
+      .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
+      .where(and(eq(subscriptions.userId, userId), eq(subscriptionPlans.tier, 'free')))
+      .limit(1),
   ]);
   const now = Date.now();
   const normalizedSubscriptions = subs.map((item) => ({
@@ -45,6 +49,7 @@ export async function getAccountPanelData(userId: string) {
   const activeDevices = devices.filter((x) => !x.revokedAt).length;
   return {
     summary: { cloudDocuments: Number(docs[0]?.documents ?? 0), cloudBytes: Number(docs[0]?.bytes ?? 0), activeSubscriptions, pendingPayments, activeDevices },
+    hasUsedFreeTrial: freeTrialRows.length > 0,
     subscriptions: normalizedSubscriptions.map((x) => ({ ...x, amount: String(x.amount), startsAt: x.startsAt?.toISOString() ?? null, endsAt: x.endsAt?.toISOString() ?? null, createdAt: x.createdAt.toISOString() })),
     payments: payments.map((x) => ({ ...x, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
     devices: devices.map((x) => ({ ...x, lastSeenAt: x.lastSeenAt.toISOString(), createdAt: x.createdAt.toISOString(), revokedAt: x.revokedAt?.toISOString() ?? null })),
