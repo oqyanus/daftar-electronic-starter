@@ -286,6 +286,8 @@ async function applyRemoteDocument(
 
 function httpErrorMessage(status: number, code?: string) {
   if (status === 401) return 'برای همگام‌سازی باید وارد حساب ابری شوی.';
+  if (status === 403 && code === 'ACTIVE_SUBSCRIPTION_REQUIRED') return 'برای همگام‌سازی ابری، ابتدا یک طرح فعال را در بخش اشتراک‌ها فعال کن؛ دفترهای محلی بدون اشتراک نیز در دسترس می‌مانند.';
+  if (status === 403 && code === 'DEVICE_REVOKED_OR_NOT_REGISTERED') return 'دسترسی ابری این دستگاه فعال نیست؛ بخش دستگاه‌ها را باز کن و در صورت نیاز آن را دوباره ثبت کن.';
   if (status === 503 && code === 'CLOUD_AUTH_NOT_CONFIGURED') return 'سرویس احراز هویت ابری هنوز پیکربندی نشده است؛ صف رمز‌شده محلی محفوظ ماند.';
   if (status === 409) return 'نسخه سند روی سرور تغییر کرده است؛ تعارض ثبت شد و هیچ داده‌ای بازنویسی نشد.';
   return code ? `همگام‌سازی انجام نشد: ${code}` : `ارتباط با سرور همگام‌سازی ناموفق بود (HTTP ${status}).`;
