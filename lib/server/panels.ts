@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { getDb } from './db';
 import {
   auditLogs, bulkImportJobs, cloudDocuments, currencies, currencyExchangeRates, organizationMemberships,
@@ -36,7 +36,7 @@ export async function getAccountPanelData(userId: string) {
       .orderBy(paymentProviders.title).limit(20),
     db.select({ id: subscriptions.id }).from(subscriptions)
       .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
-      .where(and(eq(subscriptions.userId, userId), eq(subscriptionPlans.tier, 'free')))
+      .where(and(eq(subscriptions.userId, userId), eq(subscriptionPlans.tier, 'free'), isNotNull(subscriptions.startsAt)))
       .limit(1),
   ]);
   const now = Date.now();
