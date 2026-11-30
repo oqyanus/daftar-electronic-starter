@@ -5,7 +5,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { admin, phoneNumber } from 'better-auth/plugins';
 import { getDb, isDatabaseConfigured } from './db';
 import { auditLogs, authSchema } from './schema';
-import { getCloudConfigStatus, isSafeWebhookEndpoint, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
+import { getCloudConfigStatus, isSafeWebhookEndpoint, isStagingTestPhoneAllowed, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
 import { sendKavenegarOtp } from './kavenegar';
 
 function requiredSecret(): string {
@@ -43,6 +43,27 @@ async function deliverWebhook(
   if (!response.ok) throw new Error('DAAP_' + label + '_PROVIDER_FAILED_' + response.status);
 }
 
+async function deliverEmail(payload: { to: string; subject: string; text: string }): Promise<void> {
+  const provider = (process.env.DAAP_EMAIL_PROVIDER || 'webhook').trim().toLowerCase();
+  if (provider === 'resend') {
+    const apiKey = process.env.DAAP_EMAIL_API_KEY?.trim() || '';
+    const from = process.env.DAAP_EMAIL_FROM?.trim() || '';
+    if (!apiKey || !from) throw new Error('DAAP_EMAIL_RESEND_NOT_CONFIGURED');
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
+      body: JSON.stringify({ from, to: [payload.to], subject: payload.subject, text: payload.text }),
+      signal: AbortSignal.timeout(10_000),
+      cache: 'no-store',
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error('DAAP_EMAIL_RESEND_FAILED_' + response.status);
+    return;
+  }
+  if (provider !== 'webhook') throw new Error('DAAP_EMAIL_PROVIDER_UNSUPPORTED');
+  await deliverWebhook(process.env.DAAP_EMAIL_WEBHOOK_URL, process.env.DAAP_EMAIL_WEBHOOK_TOKEN, payload, 'EMAIL');
+}
+
 export function isCloudAuthConfigured(): boolean {
   return getCloudConfigStatus().authReady;
 }
@@ -52,6 +73,7 @@ export function isCloudAuthConfigured(): boolean {
 function createAuthInstance() {
   const secret = requiredSecret();
   const baseURL = appBaseUrl();
+  const stagingTestAuthEnabled = getCloudConfigStatus().stagingTestAuthEnabled;
 
   return betterAuth({
     appName: 'DAAP',
@@ -89,19 +111,21 @@ function createAuthInstance() {
         contactEmail: null,
         id,
       }),
-      minPasswordLength: 12,
+      minPasswordLength: stagingTestAuthEnabled ? 6 : 12,
       maxPasswordLength: 128,
+      sendResetPassword: async ({ user: targetUser, url }) => {
+        await deliverEmail({ to: targetUser.email, subject: 'بازنشانی رمز عبور داپ', text: 'برای بازنشانی رمز عبور خود این نشانی امن را باز کنید: ' + url });
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: 60 * 60,
       sendVerificationEmail: async ({ user: targetUser, url }) => {
-        await deliverWebhook(
-          process.env.DAAP_EMAIL_WEBHOOK_URL,
-          process.env.DAAP_EMAIL_WEBHOOK_TOKEN,
-          { to: targetUser.email, subject: 'تأیید حساب DAAP', text: 'برای تأیید حساب خود این نشانی امن را باز کنید: ' + url },
-          'EMAIL',
-        );
+        await deliverEmail({
+          to: targetUser.email,
+          subject: 'تأیید حساب DAAP',
+          text: 'برای تأیید حساب خود این نشانی امن را باز کنید: ' + url,
+        });
       },
     },
     plugins: [
@@ -115,7 +139,15 @@ function createAuthInstance() {
           getTempEmail: (phone) => 'phone-' + phone.replace(/\D/g, '') + '@phone.daap.invalid',
           getTempName: (phone) => 'کاربر ' + phone.slice(-4),
         },
+        ...(stagingTestAuthEnabled ? {
+          verifyOTP: async ({ phoneNumber: phone, code }: { phoneNumber: string; code: string }) =>
+            code.trim() === '123456' && isStagingTestPhoneAllowed(phone),
+        } : {}),
         sendOTP: async ({ phoneNumber: phone, code }) => {
+          if (stagingTestAuthEnabled) {
+            if (!isStagingTestPhoneAllowed(phone)) throw new Error('DAAP_TEST_PHONE_NOT_ALLOWED');
+            return;
+          }
           const provider = (process.env.DAAP_SMS_PROVIDER || 'webhook').trim().toLowerCase();
           if (provider === 'kavenegar') {
             await sendKavenegarOtp({

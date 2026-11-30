@@ -16,6 +16,7 @@ function CloudAccountPrompt() {
   return <CloudAccountPanel
     smsDeliveryConfigured={readiness.smsDeliveryConfigured}
     emailDeliveryConfigured={readiness.emailDeliveryConfigured}
+    stagingTestAuthEnabled={readiness.stagingTestAuthEnabled}
   />;
 }
 

@@ -15,7 +15,8 @@ function normalizePhoneInput(value: string): string {
     .replace(/[\s()-]/g, '');
 }
 
-export default function CloudAccountPanel({ smsDeliveryConfigured = false, emailDeliveryConfigured = false }: { smsDeliveryConfigured?: boolean; emailDeliveryConfigured?: boolean }) {
+export default function CloudAccountPanel({ smsDeliveryConfigured = false, emailDeliveryConfigured = false, stagingTestAuthEnabled = false }: { smsDeliveryConfigured?: boolean; emailDeliveryConfigured?: boolean; stagingTestAuthEnabled?: boolean }) {
+  const minimumPasswordLength = stagingTestAuthEnabled ? 6 : 12;
   const [mode, setMode] = useState<Mode>('phone');
   const [emailFlow, setEmailFlow] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [name, setName] = useState('');
@@ -29,7 +30,7 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
 
   async function sendOtp() {
     if (!E164_PHONE_PATTERN.test(normalizePhoneInput(phone))) { setMessage('شماره موبایل را با کد کشور و قالب بین‌المللی وارد کنید.'); return; }
-    if (!smsDeliveryConfigured) { setMessage('ارسال پیامک هنوز در سرور آماده نیست.'); return; }
+    if (!smsDeliveryConfigured && !stagingTestAuthEnabled) { setMessage('ارسال پیامک هنوز در سرور آماده نیست.'); return; }
     setBusy(true); setMessage('');
     try {
       const result = await authClient.phoneNumber.sendOtp({ phoneNumber: normalizePhoneInput(phone) });
@@ -84,8 +85,9 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
           <div className="cloud-account-form">
             <label>شماره موبایل بین‌المللی<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(normalizePhoneInput(event.target.value))} placeholder="+989121234567" autoComplete="tel" dir="ltr" maxLength={16} pattern="\+[1-9][0-9]{7,14}"/></label>
             {otpSent && <label>کد یک‌بارمصرف<input value={code} onChange={(event) => setCode(event.target.value)} placeholder="کد ۶ رقمی" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={6}/></label>}
-            {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || !smsDeliveryConfigured || !E164_PHONE_PATTERN.test(phone.trim())} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
-            {!smsDeliveryConfigured && <p className="cloud-account-message" role="status">ارسال پیامک ورود در حال حاضر پیکربندی نشده است.</p>}
+            {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || (!smsDeliveryConfigured && !stagingTestAuthEnabled) || !E164_PHONE_PATTERN.test(phone.trim())} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
+            {!smsDeliveryConfigured && !stagingTestAuthEnabled && <p className="cloud-account-message" role="status">ارسال پیامک ورود در حال حاضر پیکربندی نشده است.</p>}
+            {stagingTestAuthEnabled && <p className="cloud-account-message" role="status">حالت آزمایشی فعال است: برای شماره‌های آزمایشی مجاز از کد ثابت 123456 استفاده کنید؛ پیامکی ارسال نمی‌شود.</p>}
             {otpSent && <button type="button" className="cloud-account-secondary" onClick={() => { setOtpSent(false); setCode(''); setMessage(''); }}>تغییر شماره</button>}
           </div>
         ) : (
@@ -94,14 +96,15 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
             <form className="cloud-account-form" onSubmit={(event) => void submitEmail(event)}>
             {emailFlow === 'sign-up' && <label><UserRound size={15}/> نام و نام خانوادگی<input value={name} onChange={(event) => setName(event.target.value)} required minLength={2}/></label>}
             <label><Mail size={15}/> ایمیل<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" dir="ltr"/></label>
-            <label><KeyRound size={15}/> رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} autoComplete={emailFlow === 'sign-up' ? 'new-password' : 'current-password'} dir="ltr"/></label>
-            <button type="submit" className="cloud-account-submit" disabled={busy || password.length < 12 || (emailFlow === 'sign-up' && (!emailDeliveryConfigured || name.trim().length < 2))}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
+            <label><KeyRound size={15}/> رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={minimumPasswordLength} autoComplete={emailFlow === 'sign-up' ? 'new-password' : 'current-password'} dir="ltr"/></label>
+            <button type="submit" className="cloud-account-submit" disabled={busy || password.length < minimumPasswordLength || (emailFlow === 'sign-up' && (!emailDeliveryConfigured || name.trim().length < 2))}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
             <button type="button" className="cloud-account-secondary" onClick={() => { setEmailFlow(emailFlow === 'sign-in' ? 'sign-up' : 'sign-in'); setMessage(''); }}>{emailFlow === 'sign-in' ? 'ساخت حساب جدید' : 'قبلاً حساب ساخته‌ام'}</button>
             </form>
           </>
         )}
         {message && <p className="cloud-account-message" role="status">{message}</p>}
-        <p className="cloud-account-security"><ShieldCheck size={15}/> رمز عبور به‌صورت متن آشکار ذخیره نمی‌شود. ارسال پیامک و ایمیل تا زمان پیکربندی امن ارائه‌دهنده مربوط فعال نخواهد بود.</p>
+        {stagingTestAuthEnabled && <p className="cloud-account-message" role="status">رمز 123456 فقط برای حساب‌های محیط آزمایشی پذیرفته می‌شود و در محیط واقعی معتبر نیست.</p>}
+        <p className="cloud-account-security"><ShieldCheck size={15}/> رمز عبور به‌صورت متن آشکار ذخیره نمی‌شود. ارسال ایمیل فقط پس از پیکربندی امن ارائه‌دهنده مربوط فعال خواهد بود.</p>
         <a className="cloud-account-back" href="/">بازگشت به دفترهای محلی</a>
       </section>
     </main>
