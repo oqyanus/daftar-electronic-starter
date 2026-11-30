@@ -25,6 +25,7 @@ const subscriptionStatusLabel = (status:string) => ({
  pending:'در انتظار',
  active:'فعال',
  rejected:'ردشده',
+ expired:'پایان‌یافته',
  cancelled:'لغوشده',
  sandbox_approved:'تأیید آزمایشی · بدون دسترسی واقعی',
  sandbox_declined:'رد آزمایشی',
