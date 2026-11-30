@@ -1444,6 +1444,19 @@ test('cloud document API requires a registered device key for every authenticate
   assert.match(client, /X-DAAP-Device-Key/);
 });
 
+test('free trial subscriptions auto-activate once and expire by their configured duration', () => {
+  const route = fs.readFileSync(path.join(__dirname, '../app/api/account/subscriptions/route.ts'), 'utf8');
+  assert.match(route, /subscription\.trial_activated/);
+  assert.match(route, /plan\.tier\.toLowerCase\(\) === 'free'/);
+  assert.match(route, /priorTrial/);
+  assert.match(route, /startsAt: isFreeTrial \? now : null/);
+  assert.match(route, /endsAt,/);
+  assert.match(route, /status: isFreeTrial \? 'active' : 'pending'/);
+  const panels = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
+  assert.match(panels, /status === 'active'.*endsAt/);
+  assert.match(panels, /'expired'/);
+});
+
 test('admin role changes cannot remove the last active administrator concurrently', () => {
   const source = fs.readFileSync(path.join(__dirname, '../app/api/admin/users/[id]/route.ts'), 'utf8');
   assert.match(source, /pg_advisory_xact_lock\(hashtext\('daap-admin-active-role-guard'\)\)/);
