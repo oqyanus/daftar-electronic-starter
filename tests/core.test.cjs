@@ -1455,6 +1455,9 @@ test('free trial subscriptions auto-activate once and expire by their configured
   const panels = fs.readFileSync(path.join(__dirname, '../lib/server/panels.ts'), 'utf8');
   assert.match(panels, /status === 'active'.*endsAt/);
   assert.match(panels, /'expired'/);
+  assert.match(panels, /hasUsedFreeTrial: freeTrialRows\.length > 0/);
+  const accountPanel = fs.readFileSync(path.join(__dirname, '../components/AccountDashboard.tsx'), 'utf8');
+  assert.match(accountPanel, /data\.hasUsedFreeTrial/);
 });
 
 test('admin role changes cannot remove the last active administrator concurrently', () => {
