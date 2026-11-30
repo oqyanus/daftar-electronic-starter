@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { getCurrentDeviceIdentity, registerCurrentDevice, rotateCurrentDeviceIdentity } from '@/lib/client-device';
 import Link from 'next/link';
 import { authClient } from '@/lib/auth-client';
 
@@ -8,7 +10,7 @@ type AccountData = {
   summary: { cloudDocuments: number; cloudBytes: number; activeSubscriptions: number; pendingPayments: number; activeDevices: number };
   subscriptions: Array<{ id: string; status: string; amount: string; currencyCode: string; startsAt: string | null; endsAt: string | null; createdAt: string; planTitle: string | null; planTier: string | null }>;
   payments: Array<{ id: string; provider: string; amount: string; currencyCode: string; status: string; providerReference: string | null; createdAt: string }>;
-  devices: Array<{ id: string; deviceName: string | null; platform: string; lastSeenAt: string; createdAt: string; revokedAt: string | null }>;
+  devices: Array<{ id: string; deviceKey: string; deviceName: string | null; platform: string; lastSeenAt: string; createdAt: string; revokedAt: string | null }>;
   memberships: Array<{ id: string; organizationName: string; organizationStatus: string; role: string; status: string; createdAt: string }>;
   plans: Array<{ id: string; code: string; tier: string; title: string; durationMonths: number | null; durationDays: number | null; trialDays: number; features: string[]; isNegotiable: boolean }>;
   prices: Array<{ id: string; planId: string; currencyCode: string; amount: string }>;
@@ -46,6 +48,38 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState(dataError);
   const [tab, setTab] = useState('home');
+  const [currentDeviceKey, setCurrentDeviceKey] = useState('');
+  const [deviceRegistrationError, setDeviceRegistrationError] = useState('');
+  const router = useRouter();
+
+  useEffect(() => {
+    let active = true;
+    try {
+      const identity = getCurrentDeviceIdentity();
+      setCurrentDeviceKey(identity.deviceKey);
+      void registerCurrentDevice()
+        .then(() => { if (active) router.refresh(); })
+        .catch((cause) => {
+          if (active) setDeviceRegistrationError(cause instanceof Error ? cause.message : 'ثبت دستگاه انجام نشد.');
+        });
+    } catch (cause) {
+      setDeviceRegistrationError(cause instanceof Error ? cause.message : 'مرورگر نمی‌تواند شناسه امن دستگاه بسازد.');
+    }
+    return () => { active = false; };
+  }, [router]);
+
+  async function registerDeviceAgain() {
+    setDeviceRegistrationError('');
+    try {
+      const identity = rotateCurrentDeviceIdentity();
+      setCurrentDeviceKey(identity.deviceKey);
+      await registerCurrentDevice();
+      setMessage('این دستگاه دوباره ثبت شد.');
+      router.refresh();
+    } catch (cause) {
+      setDeviceRegistrationError(cause instanceof Error ? cause.message : 'ثبت دوباره دستگاه انجام نشد.');
+    }
+  }
 
   async function api(path: string, method: string, body?: unknown) {
     setBusy(path); setMessage('');
@@ -223,7 +257,7 @@ export default function AccountDashboard({ user, data, dataError, hasPassword = 
           <section className="daap-panel-card"><h2>حریم خصوصی و نگهداری اطلاعات</h2><p>دفترها به‌صورت محلی در مرورگر نگهداری می‌شوند و ذخیره‌سازی اصلی Vault از رمزگذاری استفاده می‌کند. با این حال، نسخه‌های قدیمی نگهداری‌شده برای بازیابی ممکن است هنوز در برخی بخش‌های IndexedDB رمزنگاری‌نشده باشند؛ بنابراین نباید رمزگذاری کامل همه نسخه‌های روی دستگاه را فرض کرد. کد همگام‌سازی و API ابری آماده توسعه است، اما تا اتصال پایگاه داده ابری، همگام‌سازی واقعی فعال نیست. لغو یک دستگاه، محتوای محلی آن را پاک نمی‌کند.</p></section>
         </>}
         {tab === 'plans' && <section className="daap-panel-card"><h2>طرح‌ها و اشتراک‌ها</h2><p className="daap-panel-muted">درخواست طرح ثبت می‌شود و پس از بررسی مدیریت تعیین تکلیف خواهد شد. پرداخت آزمایشی فقط برای بررسی گردش کار است و هیچ وجهی دریافت یا منتقل نمی‌کند.</p>{data.sandboxPaymentsEnabled && <div className="daap-panel-message" role="status">حالت پرداخت آزمایشی فعال است. فقط ارائه‌دهندگان «آزمایشی» در این بخش دیده می‌شوند؛ نتیجه شبیه‌سازی به معنی پرداخت واقعی نیست.</div>}<div className="daap-panel-plan-grid">{data.plans.map(plan => <article key={plan.id}><small>{plan.tier}</small><h3>{plan.title}</h3><p>{plan.durationMonths ? `${plan.durationMonths} ماه` : plan.durationDays ? `${plan.durationDays} روز` : 'مدت توافقی'}</p><ul>{plan.features.map((f,i)=><li key={i}>{f}</li>)}</ul>{data.prices.filter(p=>p.planId===plan.id).map(price=><div className="daap-panel-row" key={price.id}><span>{money(price.amount,price.currencyCode)}</span>{data.sandboxPaymentsEnabled && data.sandboxProviders.filter(provider=>provider.supportedCurrencies.includes(price.currencyCode)).map(provider=><button key={provider.id} disabled={!!busy} onClick={()=>void startSandboxPayment(plan.id,price.currencyCode,provider.id)}>پرداخت آزمایشی · {provider.title}</button>)}</div>)}<button disabled={!!busy} onClick={()=>void api('/api/account/subscriptions','POST',{planId:plan.id,currencyCode:data.prices.find(price=>price.planId===plan.id)?.currencyCode || 'IRR'})}>درخواست اشتراک بدون پرداخت آنلاین</button></article>)}</div><h3>سوابق اشتراک</h3>{data.subscriptions.map(x=><div className="daap-panel-row" key={x.id}><span>{x.planTitle} · {money(x.amount,x.currencyCode)}</span><b>{x.status}</b><small>{faDate(x.createdAt)}</small></div>)}</section>}
-        {tab === 'devices' && <section className="daap-panel-card"><h2>دستگاه‌های متصل</h2><p className="daap-panel-muted">لغو دستگاه، دسترسی همگام‌سازی آن را غیرفعال می‌کند.</p>{data.devices.map(x=><div className="daap-panel-row" key={x.id}><span>{x.deviceName || x.platform}</span><small>{x.platform} · آخرین فعالیت {faDate(x.lastSeenAt)}</small><b>{x.revokedAt ? 'لغوشده' : 'فعال'}</b>{!x.revokedAt && <button disabled={!!busy} onClick={()=>void api(`/api/account/devices/${x.id}`,'DELETE')}>لغو دستگاه</button>}</div>)}{!data.devices.length && <p>دستگاهی ثبت نشده است.</p>}</section>}
+        {tab === 'devices' && <section className="daap-panel-card"><h2>دستگاه‌های متصل</h2><p className="daap-panel-muted">لغو دستگاه، دسترسی همگام‌سازی ابری آن دستگاه را نیز مسدود می‌کند.</p>{deviceRegistrationError && <p className="daap-panel-message" role="alert">{deviceRegistrationError}</p>}{data.devices.map(x=><div className="daap-panel-row" key={x.id}><span>{x.deviceName || x.platform}{x.deviceKey===currentDeviceKey?' · این دستگاه':''}</span><small>{x.platform} · آخرین فعالیت {faDate(x.lastSeenAt)}</small><b>{x.revokedAt ? 'لغوشده' : 'فعال'}</b>{!x.revokedAt && <button disabled={!!busy} onClick={()=>void api(`/api/account/devices/${x.id}`,'DELETE')}>لغو دستگاه</button>}{x.revokedAt && x.deviceKey===currentDeviceKey && <button className="daap-panel-action" disabled={!!busy} onClick={()=>void registerDeviceAgain()}>ثبت مجدد همین دستگاه</button>}</div>)}{!data.devices.length && <p>دستگاهی ثبت نشده است.</p>}</section>}
         {tab === 'sessions' && <section className="daap-panel-card"><div className="daap-panel-section-heading"><div><h2>نشست‌های فعال حساب</h2><p className="daap-panel-muted">هر مرورگر یا دستگاهی که هنوز وارد حساب شماست، در این فهرست نمایش داده می‌شود. شناسه‌های امنیتی نشست به مرورگر ارسال یا نمایش داده نمی‌شوند.</p></div><div><button type="button" disabled={sessionsLoading || !!sessionsBusy} onClick={() => void loadSessions()}>به‌روزرسانی</button><button type="button" disabled={sessionsLoading || !!sessionsBusy || !sessions.some(item => !item.isCurrent)} onClick={() => void revokeOtherAccountSessions()}>خروج از همه دستگاه‌های دیگر</button></div></div>{sessionsError && <p className="daap-panel-message" role="alert">{sessionsError}</p>}{sessionsMessage && <p className="daap-panel-message" role="status">{sessionsMessage}</p>}{sessionsLoading ? <p>در حال دریافت نشست‌ها…</p> : sessions.length ? sessions.map(item => <article className="daap-panel-row" key={item.id}><div><strong>{item.isCurrent ? 'این دستگاه · نشست فعلی' : 'دستگاه دیگر'}</strong><small dir="ltr">{(item.userAgent || 'مشخصات مرورگر در دسترس نیست').slice(0, 240)}</small><small>زمان ورود: {new Date(item.createdAt).toLocaleString('fa-IR')}</small><small>آخرین به‌روزرسانی: {new Date(item.updatedAt).toLocaleString('fa-IR')}</small><small>اعتبار تا: {new Date(item.expiresAt).toLocaleString('fa-IR')}</small></div>{item.isCurrent ? <b>فعال در این دستگاه</b> : <button type="button" className="daap-panel-action danger" disabled={!!sessionsBusy} onClick={() => void revokeAccountSession(item.id)}>{sessionsBusy === item.id ? 'در حال خروج…' : 'خروج از این نشست'}</button>}</article>) : <p className="daap-panel-muted">نشست فعالی پیدا نشد.</p>}</section>}
         {tab === 'payments' && <section className="daap-panel-card"><h2>تاریخچه پرداخت‌ها</h2><p className="daap-panel-muted">هر ردیفی که با عنوان «درگاه آزمایشی» مشخص شده فقط نتیجه شبیه‌سازی است؛ حتی در صورت تأیید، اشتراک واقعی یا دسترسی پولی ایجاد نمی‌کند و هیچ تراکنش بانکی یا رمزارزی انجام نمی‌شود.</p>{data.payments.map(x=><div className="daap-panel-row" key={x.id}><span>{money(x.amount,x.currencyCode)} · {paymentProviderLabel(x.provider)}</span><b>{paymentStatusLabel(x.status)}</b><small>{faDate(x.createdAt)} · {x.providerReference || 'بدون کد پیگیری'}</small>{x.provider.startsWith('sandbox:') && x.status==='pending' && <div><button disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'approved')}>شبیه‌سازی تأیید</button><button className="daap-panel-action danger" disabled={!!busy} onClick={()=>void simulateSandboxPayment(x.id,'declined')}>شبیه‌سازی رد</button></div>}</div>)}{!data.payments.length && <p>هنوز پرداختی ثبت نشده است.</p>}</section>}
         {tab === 'organizations' && <section className="daap-panel-card"><h2>سازمان‌ها و عضویت‌ها</h2>{data.memberships.map(x=><div className="daap-panel-row" key={x.id}><span>{x.organizationName}</span><b>{x.role} · {x.status}</b><small>وضعیت سازمان: {x.organizationStatus}</small></div>)}{!data.memberships.length && <p>عضویت سازمانی ثبت نشده است.</p>}</section>}
