@@ -76,6 +76,20 @@ async function authenticate(request: NextRequest): Promise<AuthResult> {
       return { ok: false, response: jsonError('PASSWORD_CHANGE_REQUIRED', 403) };
     }
 
+    const activeSubscription = await getPool().query(
+      `SELECT id FROM subscriptions
+       WHERE user_id = $1
+         AND status = 'active'
+         AND (starts_at IS NULL OR starts_at <= now())
+         AND (ends_at IS NULL OR ends_at > now())
+       ORDER BY starts_at DESC NULLS LAST, created_at DESC
+       LIMIT 1`,
+      [user.id],
+    );
+    if (!activeSubscription.rows.length) {
+      return { ok: false, response: jsonError('ACTIVE_SUBSCRIPTION_REQUIRED', 403) };
+    }
+
     const deviceKey = request.headers.get('x-daap-device-key') || '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceKey)) {
       return { ok: false, response: jsonError('DEVICE_REGISTRATION_REQUIRED', 403) };
