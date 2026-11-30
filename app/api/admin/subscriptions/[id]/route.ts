@@ -5,6 +5,7 @@ import { getDb } from '@/lib/server/db';
 import { paymentTransactions, subscriptionPlans, subscriptions } from '@/lib/server/schema';
 
 import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
+import { calculateSubscriptionEndAt } from '@/lib/server/subscription-period';
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!hasTrustedRequestOrigin(request)) return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403 });
   try {
@@ -41,15 +42,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
 
     const now = new Date();
-    let endsAt: Date | null = null;
-    if (nextStatus === 'active') {
-      if ((row.durationDays ?? 0) > 0) {
-        endsAt = new Date(now.getTime() + row.durationDays! * 86400000);
-      } else if ((row.durationMonths ?? 0) > 0) {
-        endsAt = new Date(now);
-        endsAt.setMonth(endsAt.getMonth() + row.durationMonths!);
-      }
-    }
+    const endsAt = nextStatus === 'active'
+      ? calculateSubscriptionEndAt(now, { durationDays: row.durationDays, durationMonths: row.durationMonths, trialDays: 0 })
+      : null;
     const updated = await db.update(subscriptions)
       .set({
         status: nextStatus,
