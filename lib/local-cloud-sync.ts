@@ -516,12 +516,17 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
     const initialMetadata = await readMetadata(db);
     if (!initialMetadata.enabled) throw new Error('همگام‌سازی ابری هنوز فعال نشده است؛ ابتدا آن را فعال کن.');
 
+    // Every browser has an independent, revocable device registration. The
+    // API accepts cloud sync only while this device registration is active.
+    const device = await registerCurrentDevice(fetcher);
+    const deviceHeaders = { 'X-DAAP-Device-Key': device.deviceKey };
+
     // Pull first so a stale local queue is compared with the latest server version before any write.
     let cursor = initialMetadata.cursor;
     let completedPull = false;
     for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
       const url = `${API_PATH}?limit=${PAGE_SIZE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-      const response = await fetcher(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+      const response = await fetcher(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: deviceHeaders });
       if (!response.ok) {
         const code = await readErrorCode(response);
         throw new Error(httpErrorMessage(response.status, code));
@@ -575,7 +580,7 @@ export async function syncLocalCloudDocuments(fetcher: typeof fetch = fetch): Pr
         method: 'PUT',
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...deviceHeaders },
         body: JSON.stringify(body),
       });
       if (response.status === 409) { writeConflicts += 1; continue; }
