@@ -6,6 +6,8 @@ import { authClient } from '@/lib/auth-client';
 
 type Mode = 'email' | 'phone';
 
+const E164_PHONE_PATTERN = /^\\+[1-9]\\d{7,14}$/;
+
 export default function CloudAccountPanel({ smsDeliveryConfigured = false, emailDeliveryConfigured = false }: { smsDeliveryConfigured?: boolean; emailDeliveryConfigured?: boolean }) {
   const [mode, setMode] = useState<Mode>('phone');
   const [emailFlow, setEmailFlow] = useState<'sign-in' | 'sign-up'>('sign-in');
@@ -19,6 +21,7 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
   const [busy, setBusy] = useState(false);
 
   async function sendOtp() {
+    if (!E164_PHONE_PATTERN.test(phone.trim())) { setMessage('شماره موبایل را با کد کشور و قالب بین‌المللی وارد کنید.'); return; }
     if (!smsDeliveryConfigured) { setMessage('ارسال پیامک هنوز در سرور آماده نیست.'); return; }
     setBusy(true); setMessage('');
     try {
@@ -72,9 +75,9 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
         </div>
         {mode === 'phone' ? (
           <div className="cloud-account-form">
-            <label>شماره موبایل بین‌المللی<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+989121234567" autoComplete="tel" dir="ltr"/></label>
+            <label>شماره موبایل بین‌المللی<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+989121234567" autoComplete="tel" dir="ltr" maxLength={16} pattern="\\+[1-9][0-9]{7,14}"/></label>
             {otpSent && <label>کد یک‌بارمصرف<input value={code} onChange={(event) => setCode(event.target.value)} placeholder="کد ۶ رقمی" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={6}/></label>}
-            {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || !smsDeliveryConfigured || phone.trim().length < 8} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
+            {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || !smsDeliveryConfigured || !E164_PHONE_PATTERN.test(phone.trim())} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
             {!smsDeliveryConfigured && <p className="cloud-account-message" role="status">ارسال پیامک ورود در حال حاضر پیکربندی نشده است.</p>}
             {otpSent && <button type="button" className="cloud-account-secondary" onClick={() => { setOtpSent(false); setCode(''); setMessage(''); }}>تغییر شماره</button>}
           </div>
