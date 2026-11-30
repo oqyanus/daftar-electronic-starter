@@ -22,6 +22,20 @@ jobs:
     name: Typecheck, tests and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: daap_ci
+          POSTGRES_USER: daap_ci
+          POSTGRES_PASSWORD: daap_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U daap_ci -d daap_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -34,6 +48,14 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Apply and verify PostgreSQL migrations
+        env:
+          DATABASE_URL: postgresql://daap_ci:daap_ci_only@127.0.0.1:5432/daap_ci
+          DATABASE_SSL: disable
+        run: |
+          npm run db:migrate
+          npm run db:verify
 
       - name: TypeScript typecheck
         run: npm run typecheck
