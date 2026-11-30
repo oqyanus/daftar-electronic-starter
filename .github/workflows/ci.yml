@@ -69,7 +69,8 @@ jobs:
       - name: Validate encrypted backup scripts
         run: |
           bash -n deploy/preflight.sh deploy/backup.sh deploy/restore.sh
-          bash -n deploy/install-docker-ubuntu.sh
+          bash -n deploy/install-docker-ubuntu.sh deploy/init-staging-env.sh
+          node --check scripts/promote-admin.mjs
 
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
@@ -101,4 +102,6 @@ jobs:
       - name: Verify private deployment files are excluded from Docker build
         run: |
           grep -Fxq 'deploy/env.production' .dockerignore
+          grep -Fxq 'deploy/env.staging' .dockerignore
+          grep -Fxq 'deploy/env.staging' .gitignore
           grep -Fxq 'deploy/backup.env' .dockerignore
