@@ -628,7 +628,7 @@ test('browser, PWA and Android branding reuse the official original DAAP logo', 
   assert.match(layout, /apple: \[\{ url: '\/daap-logo\.png'/);
   assert.match(manifest, /"src": "\/daap-logo\.png"/);
   assert.match(worker, /precacheOptionalAsset\(cache, '\/daap-logo\.png'\)/);
-  assert.match(worker, /daftar-shell-v27/);
+  assert.match(worker, /daftar-shell-v28/);
   assert.doesNotMatch(worker, /icon-192\.png|icon-512\.png|apple-touch-icon\.png|\/icon\.svg/);
   assert.match(gradle, /public\/daap-logo\.png/);
   assert.match(launcher, /@mipmap\/daap_original_logo/);
@@ -693,7 +693,7 @@ test('approved DAAP logo is used on notebook covers, the open notebook header, a
   assert.match(admin, /src="\/daap-logo\.png"/);
   assert.match(css, /\.notebook-cover-logo\s*\{/);
   assert.match(css, /\.editor-brand-logo\s*\{/);
-  assert.match(sw, /daftar-shell-v27/);
+  assert.match(sw, /daftar-shell-v28/);
   assert.match(sw, /url\.pathname === '\/daap-logo\.png'/);
   assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });
