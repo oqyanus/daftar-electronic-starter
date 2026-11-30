@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getAuth, isCloudAuthConfigured } from '@/lib/server/auth';
+import { getCloudConfigStatus } from '@/lib/server/cloud-config';
 import { headers } from 'next/headers';
 import CloudAccountPanel from '@/components/CloudAccountPanel';
 import AccountDashboard from '@/components/AccountDashboard';
@@ -10,12 +11,20 @@ import ForcedPasswordChangePanel from '@/components/ForcedPasswordChangePanel';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'حساب کاربری | DAAP' };
 
+function CloudAccountPrompt() {
+  const readiness = getCloudConfigStatus();
+  return <CloudAccountPanel
+    smsDeliveryConfigured={readiness.smsDeliveryConfigured}
+    emailDeliveryConfigured={readiness.emailDeliveryConfigured}
+  />;
+}
+
 export default async function AccountPage() {
-  if (!isCloudAuthConfigured()) return <CloudAccountPanel />;
+  if (!isCloudAuthConfigured()) return <CloudAccountPrompt />;
   try {
     const auth = getAuth();
     const current = await auth.api.getSession({ headers: await headers() });
-    if (!current?.user?.id) return <CloudAccountPanel />;
+    if (!current?.user?.id) return <CloudAccountPrompt />;
     const hasPassword = await hasCredentialPassword(current.user.id);
     if (await isPasswordChangeRequired(current.user.id)) {
       return <ForcedPasswordChangePanel userName={current.user.name || ''} loginIdentifier={current.user.email} requiresCurrentPassword={hasPassword} />;
