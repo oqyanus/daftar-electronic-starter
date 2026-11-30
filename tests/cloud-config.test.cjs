@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const {
   getCloudConfigStatus,
   isSafeWebhookEndpoint,
+  isStagingTestAuthEnabled,
+  isStagingTestPhoneAllowed,
+  isValidEmailSender,
   resolveAuthBaseUrl,
   resolveTrustedOrigins,
 } = require('../.test-build/server/cloud-config.js');
@@ -29,6 +32,7 @@ test('cloud configuration reports ready only when database, auth, origins and bo
     trustedOriginsConfigured: true,
     emailDeliveryConfigured: true,
     smsDeliveryConfigured: true,
+    stagingTestAuthEnabled: false,
     authReady: true,
     messagingReady: true,
   });
@@ -130,4 +134,48 @@ test('readiness output contains booleans only and never echoes configured secret
   assert.equal(serialized.includes('sms-token'), false);
   assert.equal(serialized.includes('db.example'), false);
   for (const value of Object.values(status)) assert.equal(typeof value, 'boolean');
+});
+
+
+test('Resend email readiness requires an API key and a syntactically valid sender', () => {
+  const resend = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_EMAIL_PROVIDER: 'resend',
+    DAAP_EMAIL_API_KEY: 're_test_key',
+    DAAP_EMAIL_FROM: 'DAAP <no-reply@example.com>',
+    DAAP_EMAIL_WEBHOOK_URL: '',
+    DAAP_EMAIL_WEBHOOK_TOKEN: '',
+  });
+  assert.equal(resend.emailDeliveryConfigured, true);
+  assert.equal(resend.messagingReady, true);
+  assert.equal(isValidEmailSender('DAAP <no-reply@example.com>'), true);
+  assert.equal(isValidEmailSender('no-reply@example.com'), true);
+  assert.equal(isValidEmailSender('no-reply@example.com\\r\\nBcc:evil@example.com'), false);
+  assert.equal(isValidEmailSender('not-an-email'), false);
+
+  const missingKey = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_EMAIL_PROVIDER: 'resend',
+    DAAP_EMAIL_API_KEY: '',
+    DAAP_EMAIL_FROM: 'no-reply@example.com',
+  });
+  assert.equal(missingKey.emailDeliveryConfigured, false);
+});
+
+test('fixed OTP/password mode requires an isolated staging database and allowlisted test numbers', () => {
+  const staging = {
+    ...productionEnv,
+    DAAP_ENVIRONMENT: 'staging',
+    DAAP_ENABLE_TEST_AUTH: 'true',
+    DATABASE_URL: 'postgresql://daap:secret@db:5432/daap_staging',
+    DAAP_TEST_PHONE_NUMBERS: '+15555550101,+15555550102',
+  };
+  assert.equal(isStagingTestAuthEnabled(staging), true);
+  assert.equal(isStagingTestPhoneAllowed('+15555550101', staging), true);
+  assert.equal(isStagingTestPhoneAllowed('+15555550103', staging), false);
+  assert.equal(getCloudConfigStatus(staging).stagingTestAuthEnabled, true);
+  assert.equal(isStagingTestAuthEnabled({ ...staging, DATABASE_URL: 'postgresql://db/daap' }), false);
+  assert.equal(isStagingTestAuthEnabled({ ...staging, DAAP_ENVIRONMENT: 'production' }), false);
+  assert.equal(isStagingTestAuthEnabled({ ...staging, DAAP_ENABLE_TEST_AUTH: 'false' }), false);
+  assert.equal(isStagingTestAuthEnabled({ ...staging, DAAP_TEST_PHONE_NUMBERS: '+15555550101' }), false);
 });

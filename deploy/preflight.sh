@@ -113,12 +113,30 @@ case "$sms_provider" in
 esac
 
 validate_optional_webhook "SMS" "DAAP_SMS_WEBHOOK_URL" "DAAP_SMS_WEBHOOK_TOKEN"
-validate_optional_webhook "Email" "DAAP_EMAIL_WEBHOOK_URL" "DAAP_EMAIL_WEBHOOK_TOKEN"
 
-email_webhook_url="$(read_optional_env DAAP_EMAIL_WEBHOOK_URL)"
-email_webhook_token="$(read_optional_env DAAP_EMAIL_WEBHOOK_TOKEN)"
-[[ "$email_webhook_url" == https://* ]] || fail "DAAP_EMAIL_WEBHOOK_URL must use HTTPS; email verification is required for the initial admin account"
-[[ -n "$email_webhook_token" ]] || fail "DAAP_EMAIL_WEBHOOK_TOKEN is required for email verification and initial admin registration"
+email_provider="$(read_optional_env DAAP_EMAIL_PROVIDER)"
+email_provider="${email_provider:-webhook}"
+email_provider="${email_provider,,}"
+case "$email_provider" in
+  webhook)
+    email_webhook_url="$(read_optional_env DAAP_EMAIL_WEBHOOK_URL)"
+    email_webhook_token="$(read_optional_env DAAP_EMAIL_WEBHOOK_TOKEN)"
+    [[ "$email_webhook_url" == https://* ]] || fail "DAAP_EMAIL_WEBHOOK_URL must use HTTPS when DAAP_EMAIL_PROVIDER=webhook"
+    [[ -n "$email_webhook_token" ]] || fail "DAAP_EMAIL_WEBHOOK_TOKEN is required when DAAP_EMAIL_PROVIDER=webhook"
+    validate_optional_webhook "Email" "DAAP_EMAIL_WEBHOOK_URL" "DAAP_EMAIL_WEBHOOK_TOKEN"
+    ;;
+  resend)
+    email_api_key="$(read_optional_env DAAP_EMAIL_API_KEY)"
+    email_from="$(read_optional_env DAAP_EMAIL_FROM)"
+    [[ -n "$email_api_key" && "${#email_api_key}" -le 256 && ! "$email_api_key" =~ [[:space:]] ]] || fail "DAAP_EMAIL_API_KEY is missing or invalid"
+    email_address="$email_from"
+    if [[ "$email_from" =~ <([^\>]+)\>$ ]]; then email_address="${BASH_REMATCH[1]}"; fi
+    [[ "$email_address" =~ ^[^[:space:]\<\>\@]+@[^[:space:]\<\>\@]+\.[^[:space:]\<\>\@]+$ ]] || fail "DAAP_EMAIL_FROM must contain a valid sender address"
+    ;;
+  *)
+    fail "DAAP_EMAIL_PROVIDER must be either resend or webhook"
+    ;;
+esac
 
 for command_name in docker getent stat; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"

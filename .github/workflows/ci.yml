@@ -86,8 +86,8 @@ jobs:
             if (environment.DAAP_SMS_PROVIDER !== "kavenegar" || !("DAAP_SMS_API_KEY" in environment)) {
               throw new Error("Kavenegar provider variables are not passed to the app container");
             }
-            if (!("DAAP_EMAIL_WEBHOOK_URL" in environment) || !("DAAP_EMAIL_WEBHOOK_TOKEN" in environment)) {
-              throw new Error("Email verification variables are not passed to the app container");
+            for (const key of ["DAAP_EMAIL_PROVIDER", "DAAP_EMAIL_API_KEY", "DAAP_EMAIL_FROM", "DAAP_EMAIL_WEBHOOK_URL", "DAAP_EMAIL_WEBHOOK_TOKEN", "DAAP_ENVIRONMENT", "DAAP_ENABLE_TEST_AUTH", "DAAP_TEST_PHONE_NUMBERS"]) {
+              if (!(key in environment)) throw new Error(`Missing app environment variable: ${key}`);
             }
           });
           '
