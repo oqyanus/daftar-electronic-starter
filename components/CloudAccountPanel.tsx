@@ -8,6 +8,13 @@ type Mode = 'email' | 'phone';
 
 const E164_PHONE_PATTERN = /^\+[1-9]\d{7,14}$/;
 
+function normalizePhoneInput(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\s()-]/g, '');
+}
+
 export default function CloudAccountPanel({ smsDeliveryConfigured = false, emailDeliveryConfigured = false }: { smsDeliveryConfigured?: boolean; emailDeliveryConfigured?: boolean }) {
   const [mode, setMode] = useState<Mode>('phone');
   const [emailFlow, setEmailFlow] = useState<'sign-in' | 'sign-up'>('sign-in');
@@ -21,11 +28,11 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
   const [busy, setBusy] = useState(false);
 
   async function sendOtp() {
-    if (!E164_PHONE_PATTERN.test(phone.trim())) { setMessage('شماره موبایل را با کد کشور و قالب بین‌المللی وارد کنید.'); return; }
+    if (!E164_PHONE_PATTERN.test(normalizePhoneInput(phone))) { setMessage('شماره موبایل را با کد کشور و قالب بین‌المللی وارد کنید.'); return; }
     if (!smsDeliveryConfigured) { setMessage('ارسال پیامک هنوز در سرور آماده نیست.'); return; }
     setBusy(true); setMessage('');
     try {
-      const result = await authClient.phoneNumber.sendOtp({ phoneNumber: phone.trim() });
+      const result = await authClient.phoneNumber.sendOtp({ phoneNumber: normalizePhoneInput(phone) });
       if (result.error) throw new Error(result.error.message || 'ارسال کد ناموفق بود.');
       setOtpSent(true); setMessage('در صورت تنظیم سرویس پیامک، کد ورود ارسال می‌شود.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'ارسال کد انجام نشد.'); }
@@ -35,7 +42,7 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
   async function verifyOtp() {
     setBusy(true); setMessage('');
     try {
-      const result = await authClient.phoneNumber.verify({ phoneNumber: phone.trim(), code: code.trim() });
+      const result = await authClient.phoneNumber.verify({ phoneNumber: normalizePhoneInput(phone), code: code.trim() });
       if (result.error) throw new Error(result.error.message || 'کد تأیید معتبر نیست.');
       setMessage('شماره تأیید شد و ورود ابری انجام شد.');
       window.location.assign('/account');
@@ -75,7 +82,7 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
         </div>
         {mode === 'phone' ? (
           <div className="cloud-account-form">
-            <label>شماره موبایل بین‌المللی<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+989121234567" autoComplete="tel" dir="ltr" maxLength={16} pattern="\+[1-9][0-9]{7,14}"/></label>
+            <label>شماره موبایل بین‌المللی<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(normalizePhoneInput(event.target.value))} placeholder="+989121234567" autoComplete="tel" dir="ltr" maxLength={16} pattern="\+[1-9][0-9]{7,14}"/></label>
             {otpSent && <label>کد یک‌بارمصرف<input value={code} onChange={(event) => setCode(event.target.value)} placeholder="کد ۶ رقمی" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={6}/></label>}
             {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || !smsDeliveryConfigured || !E164_PHONE_PATTERN.test(phone.trim())} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
             {!smsDeliveryConfigured && <p className="cloud-account-message" role="status">ارسال پیامک ورود در حال حاضر پیکربندی نشده است.</p>}
