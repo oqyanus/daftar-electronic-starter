@@ -5,6 +5,7 @@ import { getPanelActor } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
 import { auditLogs, currencies, planPrices, subscriptionPlans, subscriptions } from '@/lib/server/schema';
 import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
+import { calculateSubscriptionEndAt } from '@/lib/server/subscription-period';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,23 +13,6 @@ export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'no-store' };
 const MAX_BODY_BYTES = 2_048;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
-
-function calculateEndAt(plan: { durationDays: number | null; durationMonths: number | null; trialDays: number }, startsAt: Date): Date | null {
-  const end = new Date(startsAt);
-  if ((plan.durationDays ?? 0) > 0) {
-    end.setTime(startsAt.getTime() + plan.durationDays! * 86_400_000);
-    return end;
-  }
-  if ((plan.durationMonths ?? 0) > 0) {
-    end.setMonth(end.getMonth() + plan.durationMonths!);
-    return end;
-  }
-  if (plan.trialDays > 0) {
-    end.setTime(startsAt.getTime() + plan.trialDays * 86_400_000);
-    return end;
-  }
-  return null;
-}
 
 export async function POST(request: Request) {
   if (!hasTrustedRequestOrigin(request)) {
@@ -125,7 +109,7 @@ export async function POST(request: Request) {
       }
 
       const subscriptionId = randomUUID();
-      const endsAt = isFreeTrial ? calculateEndAt(plan, now) : null;
+      const endsAt = isFreeTrial ? calculateSubscriptionEndAt(now, plan) : null;
       if (isFreeTrial && !endsAt) {
         return { status: 400, error: 'مدت دوره آزمایشی رایگان در تنظیمات طرح معتبر نیست.' } as const;
       }
