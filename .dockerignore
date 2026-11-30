@@ -15,3 +15,5 @@ backups/
 *.dump.age
 native/android-app/.gradle
 native/android-app/**/build
+
+deploy/env.staging

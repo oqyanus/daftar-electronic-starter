@@ -25,7 +25,7 @@ function parseSafeHttpUrl(value: string, env: CloudConfigEnvironment, options: {
     const url = new URL(value);
     if (url.username || url.password || url.hash) return null;
     const secure = url.protocol === 'https:';
-    const localDevelopmentHttp = isLocalDevelopment(env) && url.protocol === 'http:' && isLoopbackHostname(url.hostname);
+    const localDevelopmentHttp = (isLocalDevelopment(env) || env.DAAP_ENVIRONMENT === 'staging') && url.protocol === 'http:' && isLoopbackHostname(url.hostname);
     if (!secure && !localDevelopmentHttp) return null;
     if (options.originOnly && (url.pathname !== '/' || url.search)) return null;
     if (!options.originOnly && url.search) return null;

@@ -73,7 +73,8 @@ export function isCloudAuthConfigured(): boolean {
 function createAuthInstance() {
   const secret = requiredSecret();
   const baseURL = appBaseUrl();
-  const stagingTestAuthEnabled = getCloudConfigStatus().stagingTestAuthEnabled;
+  const cloudConfig = getCloudConfigStatus();
+  const stagingTestAuthEnabled = cloudConfig.stagingTestAuthEnabled;
 
   return betterAuth({
     appName: 'DAAP',
@@ -99,7 +100,7 @@ function createAuthInstance() {
     database: drizzleAdapter(getDb(), { provider: 'pg', schema: authSchema }),
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
+      requireEmailVerification: !stagingTestAuthEnabled,
       customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
         ...coreFields,
         ...additionalFields,
@@ -121,6 +122,7 @@ function createAuthInstance() {
       sendOnSignUp: true,
       expiresIn: 60 * 60,
       sendVerificationEmail: async ({ user: targetUser, url }) => {
+        if (stagingTestAuthEnabled && (!cloudConfig.emailDeliveryConfigured || targetUser.email.toLowerCase().endsWith('.invalid'))) return;
         await deliverEmail({
           to: targetUser.email,
           subject: 'تأیید حساب DAAP',
@@ -209,7 +211,7 @@ function createAuthInstance() {
       }),
     },
     advanced: {
-      useSecureCookies: process.env.NODE_ENV === 'production',
+      useSecureCookies: process.env.NODE_ENV === 'production' && process.env.DAAP_ENVIRONMENT !== 'staging',
       cookiePrefix: 'daap',
       database: { joins: false, validateSchema: true },
     },

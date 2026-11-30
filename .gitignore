@@ -26,3 +26,5 @@ local.properties
 deploy/env.production
 deploy/backup.env
 /backups/
+
+deploy/env.staging

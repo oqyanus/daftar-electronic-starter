@@ -54,7 +54,7 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
 
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (emailFlow === 'sign-up' && !emailDeliveryConfigured) { setMessage('ثبت‌نام ایمیلی تا زمان اتصال سرویس ارسال ایمیل غیرفعال است؛ از ورود پیامکی استفاده کنید.'); return; }
+    if (emailFlow === 'sign-up' && !emailDeliveryConfigured && !stagingTestAuthEnabled) { setMessage('ثبت‌نام ایمیلی تا زمان اتصال سرویس ارسال ایمیل غیرفعال است؛ از ورود پیامکی استفاده کنید.'); return; }
     setBusy(true); setMessage('');
     try {
       const result = emailFlow === 'sign-up'
@@ -92,12 +92,13 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
           </div>
         ) : (
           <>
-            {!emailDeliveryConfigured && <p className="cloud-account-message" role="status">ورود ایمیلی برای حساب‌های تأییدشده برقرار است؛ ثبت‌نام جدید ایمیلی تا اتصال سرویس ایمیل غیرفعال است.</p>}
+            {!emailDeliveryConfigured && !stagingTestAuthEnabled && <p className="cloud-account-message" role="status">ورود ایمیلی برای حساب‌های تأییدشده برقرار است؛ ثبت‌نام جدید ایمیلی تا اتصال سرویس ایمیل غیرفعال است.</p>}
+            {stagingTestAuthEnabled && <p className="cloud-account-message" role="status">ثبت‌نام ایمیلی در محیط آزمایشی فعال است. ارسال ایمیل واقعی فقط پس از تنظیم سرویس ایمیل انجام می‌شود.</p>}
             <form className="cloud-account-form" onSubmit={(event) => void submitEmail(event)}>
             {emailFlow === 'sign-up' && <label><UserRound size={15}/> نام و نام خانوادگی<input value={name} onChange={(event) => setName(event.target.value)} required minLength={2}/></label>}
             <label><Mail size={15}/> ایمیل<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" dir="ltr"/></label>
             <label><KeyRound size={15}/> رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={minimumPasswordLength} autoComplete={emailFlow === 'sign-up' ? 'new-password' : 'current-password'} dir="ltr"/></label>
-            <button type="submit" className="cloud-account-submit" disabled={busy || password.length < minimumPasswordLength || (emailFlow === 'sign-up' && (!emailDeliveryConfigured || name.trim().length < 2))}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
+            <button type="submit" className="cloud-account-submit" disabled={busy || password.length < minimumPasswordLength || (emailFlow === 'sign-up' && ((!emailDeliveryConfigured && !stagingTestAuthEnabled) || name.trim().length < 2))}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
             <button type="button" className="cloud-account-secondary" onClick={() => { setEmailFlow(emailFlow === 'sign-in' ? 'sign-up' : 'sign-in'); setMessage(''); }}>{emailFlow === 'sign-in' ? 'ساخت حساب جدید' : 'قبلاً حساب ساخته‌ام'}</button>
             </form>
           </>

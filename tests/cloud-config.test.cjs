@@ -179,3 +179,11 @@ test('fixed OTP/password mode requires an isolated staging database and allowlis
   assert.equal(isStagingTestAuthEnabled({ ...staging, DAAP_ENABLE_TEST_AUTH: 'false' }), false);
   assert.equal(isStagingTestAuthEnabled({ ...staging, DAAP_TEST_PHONE_NUMBERS: '+15555550101' }), false);
 });
+
+
+test('staging permits only loopback HTTP for the localhost-only staging tunnel', () => {
+  const staging = { DAAP_ENVIRONMENT: 'staging', NODE_ENV: 'production', BETTER_AUTH_URL: 'http://localhost:3001' };
+  assert.equal(resolveAuthBaseUrl(staging), 'http://localhost:3001');
+  assert.equal(isSafeWebhookEndpoint('http://127.0.0.1:4010/mail', staging), true);
+  assert.throws(() => resolveAuthBaseUrl({ ...staging, BETTER_AUTH_URL: 'http://192.0.2.10:3001' }), /INVALID_OR_INSECURE/);
+});

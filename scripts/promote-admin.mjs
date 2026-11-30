@@ -23,6 +23,20 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
+function isStagingTestAuthEnabled() {
+  if (process.env.DAAP_ENVIRONMENT !== 'staging' || process.env.DAAP_ENABLE_TEST_AUTH !== 'true') return false;
+  const phones = (process.env.DAAP_TEST_PHONE_NUMBERS || '').split(',').map((value) => value.trim())
+    .filter((value) => /^\\+[1-9]\\d{7,14}$/.test(value));
+  try {
+    const databaseName = decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.replace(/^\\//, ''));
+    return databaseName === 'daap_staging' && phones.length >= 2;
+  } catch {
+    return false;
+  }
+}
+
+const stagingTestAuth = isStagingTestAuthEnabled();
+
 const ssl = (process.env.DATABASE_SSL || 'require').toLowerCase() === 'disable'
   ? false
   : { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' };
@@ -75,7 +89,7 @@ try {
   if (target.rowCount !== 1) {
     throw new Error('TARGET_ACCOUNT_NOT_FOUND_OR_NOT_UNIQUE');
   }
-  if (isEmail && target.rows[0].email_verified !== true) {
+  if (isEmail && target.rows[0].email_verified !== true && !stagingTestAuth) {
     throw new Error('TARGET_EMAIL_NOT_VERIFIED');
   }
   if (isPhone && target.rows[0].phone_number_verified !== true) {
@@ -87,8 +101,8 @@ try {
 
   const userId = target.rows[0].id;
   await client.query(
-    `UPDATE "user" SET role = 'admin', updated_at = now() WHERE id = $1`,
-    [userId],
+    `UPDATE "user" SET role = 'admin', email_verified = CASE WHEN $2 THEN true ELSE email_verified END, updated_at = now() WHERE id = $1`,
+    [userId, isEmail && stagingTestAuth],
   );
 
   const metadata = isEmail
