@@ -11,6 +11,7 @@ const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/pa
 const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
 const { createInkRecognitionRequest, validateNativeInkResult, validateNativeInkModelStatus, requestInkModelStatus, downloadInkModel } = require('../.test-build/ink-recognition.js');
 const { parsePlanPriceInput } = require('../.test-build/server/plan-pricing.js');
+const { addCalendarMonthsUtc, calculateSubscriptionEndAt } = require('../.test-build/server/subscription-period.js');
 const { parseCurrencyInput, parseExchangeRateInput } = require('../.test-build/server/finance-validation.js');
 const { parsePaymentProviderInput } = require('../.test-build/server/payment-provider-validation.js');
 const { parseSandboxPaymentStartInput, parseSandboxPaymentDecision, createSandboxPaymentIdempotencyKey, isPositiveDecimalAmount, isSandboxPaymentMetadata, createSandboxPaymentReference } = require('../.test-build/server/sandbox-payments.js');
@@ -20,6 +21,14 @@ const { normalizeImportPhone, validateBulkImportRows } = require('../.test-build
 const { validateXlsxZipArchive } = require('../.test-build/xlsx-import.js');
 const { zipSync, strToU8 } = require('fflate');
 
+
+test('subscription periods add calendar months safely at month end', () => {
+  assert.equal(addCalendarMonthsUtc(new Date('2027-01-31T12:30:00.000Z'), 1).toISOString(), '2027-02-28T12:30:00.000Z');
+  assert.equal(addCalendarMonthsUtc(new Date('2028-01-31T12:30:00.000Z'), 1).toISOString(), '2028-02-29T12:30:00.000Z');
+  assert.equal(addCalendarMonthsUtc(new Date('2027-11-30T12:30:00.000Z'), 3).toISOString(), '2028-02-29T12:30:00.000Z');
+  assert.equal(calculateSubscriptionEndAt(new Date('2027-01-01T00:00:00.000Z'), { durationDays: 5, durationMonths: null, trialDays: 5 }).toISOString(), '2027-01-06T00:00:00.000Z');
+  assert.equal(calculateSubscriptionEndAt(new Date('2027-01-01T00:00:00.000Z'), { durationDays: null, durationMonths: null, trialDays: 0 }), null);
+});
 
 test('admin plan price validation preserves decimal strings and rejects unsafe precision', () => {
   assert.deepEqual(parsePlanPriceInput({ currencyCode: ' irr ', amount: '1250000' }), {
