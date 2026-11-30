@@ -50,14 +50,22 @@ try {
 
   const plans = await pool.query('SELECT count(*)::int AS count FROM subscription_plans');
   const currencies = await pool.query('SELECT count(*)::int AS count FROM currencies');
+  const freeTrial = await pool.query(
+    "SELECT tier, duration_days, trial_days FROM subscription_plans WHERE code = 'free-5d' LIMIT 1",
+  );
   if (plans.rows[0].count < 1 || currencies.rows[0].count < 1) {
     throw new Error('Initial plan and currency seed data is missing.');
+  }
+  if (!freeTrial.rows.length || freeTrial.rows[0].tier !== 'free'
+    || Number(freeTrial.rows[0].duration_days) !== 5 || Number(freeTrial.rows[0].trial_days) !== 5) {
+    throw new Error('The one-time five-day free trial plan is missing or misconfigured.');
   }
 
   console.log('POSTGRES_SCHEMA_VERIFIED');
   console.log('TABLES=' + expectedTables.length);
   console.log('SEEDED_PLANS=' + plans.rows[0].count);
   console.log('SEEDED_CURRENCIES=' + currencies.rows[0].count);
+  console.log('FREE_TRIAL_PLAN=free-5d (5 days)');
 } catch (error) {
   console.error('PostgreSQL schema verification failed:', error instanceof Error ? error.message : 'UNKNOWN_ERROR');
   process.exitCode = 1;
