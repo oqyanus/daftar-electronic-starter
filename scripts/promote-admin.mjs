@@ -6,8 +6,8 @@ import pg from 'pg';
 dotenv.config({ path: '.env.local' });
 
 const identifier = process.argv[2]?.trim() || '';
-const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
-const isPhone = /^\\+[1-9]\\d{7,14}$/.test(identifier);
+const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+const isPhone = /^\+[1-9]\d{7,14}$/.test(identifier);
 
 if (!isEmail && !isPhone) {
   console.error('Usage: npm run admin:promote -- <verified-email-or-phone-E164>');
