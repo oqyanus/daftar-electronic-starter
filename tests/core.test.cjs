@@ -1439,6 +1439,9 @@ test('cloud document API requires a registered device key for every authenticate
   assert.match(source, /x-daap-device-key/);
   assert.match(source, /FROM user_devices/);
   assert.match(source, /revoked_at IS NULL/);
+  assert.match(source, /ACTIVE_SUBSCRIPTION_REQUIRED/);
+  assert.match(source, /ends_at > now\(\)/);
+  assert.match(source, /status = 'active'/);
   const client = fs.readFileSync(path.join(__dirname, '../lib/local-cloud-sync.ts'), 'utf8');
   assert.match(client, /registerCurrentDevice/);
   assert.match(client, /X-DAAP-Device-Key/);
