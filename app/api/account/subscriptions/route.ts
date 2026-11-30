@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getPanelActor } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
         const [priorTrial] = await tx.select({ id: subscriptions.id })
           .from(subscriptions)
           .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
-          .where(and(eq(subscriptions.userId, actor.id), eq(subscriptionPlans.tier, 'free')))
+          .where(and(eq(subscriptions.userId, actor.id), eq(subscriptionPlans.tier, 'free'), isNotNull(subscriptions.startsAt)))
           .limit(1);
         if (priorTrial) {
           return { status: 409, error: 'دوره آزمایشی رایگان این حساب قبلاً استفاده شده است.' } as const;
