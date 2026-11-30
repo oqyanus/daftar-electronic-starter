@@ -6,7 +6,7 @@ import { authClient } from '@/lib/auth-client';
 
 type Mode = 'email' | 'phone';
 
-export default function CloudAccountPanel() {
+export default function CloudAccountPanel({ smsDeliveryConfigured = false, emailDeliveryConfigured = false }: { smsDeliveryConfigured?: boolean; emailDeliveryConfigured?: boolean }) {
   const [mode, setMode] = useState<Mode>('phone');
   const [emailFlow, setEmailFlow] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [name, setName] = useState('');
@@ -19,6 +19,7 @@ export default function CloudAccountPanel() {
   const [busy, setBusy] = useState(false);
 
   async function sendOtp() {
+    if (!smsDeliveryConfigured) { setMessage('ارسال پیامک هنوز در سرور آماده نیست.'); return; }
     setBusy(true); setMessage('');
     try {
       const result = await authClient.phoneNumber.sendOtp({ phoneNumber: phone.trim() });
@@ -41,7 +42,9 @@ export default function CloudAccountPanel() {
   }
 
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMessage('');
+    event.preventDefault();
+    if (emailFlow === 'sign-up' && !emailDeliveryConfigured) { setMessage('ثبت‌نام ایمیلی تا زمان اتصال سرویس ارسال ایمیل غیرفعال است؛ از ورود پیامکی استفاده کنید.'); return; }
+    setBusy(true); setMessage('');
     try {
       const result = emailFlow === 'sign-up'
         ? await authClient.signUp.email({ email: email.trim(), password, name: name.trim() })
@@ -71,15 +74,17 @@ export default function CloudAccountPanel() {
           <div className="cloud-account-form">
             <label>شماره موبایل بین‌المللی<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+989121234567" autoComplete="tel" dir="ltr"/></label>
             {otpSent && <label>کد یک‌بارمصرف<input value={code} onChange={(event) => setCode(event.target.value)} placeholder="کد ۶ رقمی" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={6}/></label>}
-            {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || phone.trim().length < 8} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
+            {!otpSent ? <button type="button" className="cloud-account-submit" disabled={busy || !smsDeliveryConfigured || phone.trim().length < 8} onClick={() => void sendOtp()}>{busy ? 'در حال ارسال…' : 'دریافت کد ورود'}</button> : <button type="button" className="cloud-account-submit" disabled={busy || code.trim().length !== 6} onClick={() => void verifyOtp()}>{busy ? 'در حال بررسی…' : 'تأیید و ورود'}</button>}
+            {!smsDeliveryConfigured && <p className="cloud-account-message" role="status">ارسال پیامک ورود در حال حاضر پیکربندی نشده است.</p>}
             {otpSent && <button type="button" className="cloud-account-secondary" onClick={() => { setOtpSent(false); setCode(''); setMessage(''); }}>تغییر شماره</button>}
           </div>
         ) : (
+          {!emailDeliveryConfigured && <p className="cloud-account-message" role="status">ورود ایمیلی برای حساب‌های تأییدشده برقرار است؛ ثبت‌نام جدید ایمیلی تا اتصال سرویس ایمیل غیرفعال است.</p>}
           <form className="cloud-account-form" onSubmit={(event) => void submitEmail(event)}>
             {emailFlow === 'sign-up' && <label><UserRound size={15}/> نام و نام خانوادگی<input value={name} onChange={(event) => setName(event.target.value)} required minLength={2}/></label>}
             <label><Mail size={15}/> ایمیل<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" dir="ltr"/></label>
             <label><KeyRound size={15}/> رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} autoComplete={emailFlow === 'sign-up' ? 'new-password' : 'current-password'} dir="ltr"/></label>
-            <button type="submit" className="cloud-account-submit" disabled={busy || password.length < 12 || (emailFlow === 'sign-up' && name.trim().length < 2)}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
+            <button type="submit" className="cloud-account-submit" disabled={busy || password.length < 12 || (emailFlow === 'sign-up' && (!emailDeliveryConfigured || name.trim().length < 2))}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
             <button type="button" className="cloud-account-secondary" onClick={() => { setEmailFlow(emailFlow === 'sign-in' ? 'sign-up' : 'sign-in'); setMessage(''); }}>{emailFlow === 'sign-in' ? 'ساخت حساب جدید' : 'قبلاً حساب ساخته‌ام'}</button>
           </form>
         )}
