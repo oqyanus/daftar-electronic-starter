@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getPanelActor } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
@@ -11,7 +11,24 @@ export const dynamic = 'force-dynamic';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const MAX_BODY_BYTES = 2_048;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+
+function calculateEndAt(plan: { durationDays: number | null; durationMonths: number | null; trialDays: number }, startsAt: Date): Date | null {
+  const end = new Date(startsAt);
+  if ((plan.durationDays ?? 0) > 0) {
+    end.setTime(startsAt.getTime() + plan.durationDays! * 86_400_000);
+    return end;
+  }
+  if ((plan.durationMonths ?? 0) > 0) {
+    end.setMonth(end.getMonth() + plan.durationMonths!);
+    return end;
+  }
+  if (plan.trialDays > 0) {
+    end.setTime(startsAt.getTime() + plan.trialDays * 86_400_000);
+    return end;
+  }
+  return null;
+}
 
 export async function POST(request: Request) {
   if (!hasTrustedRequestOrigin(request)) {
@@ -53,9 +70,10 @@ export async function POST(request: Request) {
 
     const db = getDb();
     const result = await db.transaction(async (tx) => {
-      // Serialize subscription requests for this account to prevent concurrent
-      // requests from creating more than one pending/active subscription.
+      // Serialize subscription requests for this account to prevent duplicate
+      // active/pending subscriptions and repeated free trials.
       await tx.execute(sql`SELECT id FROM "user" WHERE id = ${actor.id} FOR UPDATE`);
+      const now = new Date();
 
       const [plan] = await tx.select()
         .from(subscriptionPlans)
@@ -79,32 +97,63 @@ export async function POST(request: Request) {
 
       const existing = await tx.select({ id: subscriptions.id })
         .from(subscriptions)
-        .where(and(eq(subscriptions.userId, actor.id), inArray(subscriptions.status, ['pending', 'active'])))
+        .where(and(
+          eq(subscriptions.userId, actor.id),
+          or(
+            eq(subscriptions.status, 'pending'),
+            and(eq(subscriptions.status, 'active'), or(isNull(subscriptions.endsAt), gt(subscriptions.endsAt, now))),
+          ),
+        ))
         .limit(1);
       if (existing.length) {
         return { status: 409, error: 'برای این حساب یک اشتراک فعال یا در انتظار بررسی وجود دارد.' } as const;
       }
 
+      const isFreeTrial = plan.tier.toLowerCase() === 'free'
+        && !plan.isNegotiable
+        && price !== undefined
+        && Number(price.amount) === 0;
+      if (isFreeTrial) {
+        const [priorTrial] = await tx.select({ id: subscriptions.id })
+          .from(subscriptions)
+          .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
+          .where(and(eq(subscriptions.userId, actor.id), eq(subscriptionPlans.tier, 'free')))
+          .limit(1);
+        if (priorTrial) {
+          return { status: 409, error: 'دوره آزمایشی رایگان این حساب قبلاً استفاده شده است.' } as const;
+        }
+      }
+
       const subscriptionId = randomUUID();
+      const endsAt = isFreeTrial ? calculateEndAt(plan, now) : null;
+      if (isFreeTrial && !endsAt) {
+        return { status: 400, error: 'مدت دوره آزمایشی رایگان در تنظیمات طرح معتبر نیست.' } as const;
+      }
+
       await tx.insert(subscriptions).values({
         id: subscriptionId,
         userId: actor.id,
         planId: plan.id,
-        status: 'pending',
+        status: isFreeTrial ? 'active' : 'pending',
         currencyCode,
         amount: String(price?.amount ?? 0),
+        startsAt: isFreeTrial ? now : null,
+        endsAt,
+        updatedAt: now,
       });
       await tx.insert(auditLogs).values({
         id: randomUUID(),
         actorUserId: actor.id,
-        action: 'subscription.requested',
+        action: isFreeTrial ? 'subscription.trial_activated' : 'subscription.requested',
         entityType: 'subscription',
         entityId: subscriptionId,
-        metadata: { planId: plan.id, currencyCode },
-        createdAt: new Date(),
+        metadata: { planId: plan.id, currencyCode, endsAt: endsAt?.toISOString() ?? null },
+        createdAt: now,
       });
 
-      return { status: 201, message: 'درخواست اشتراک ثبت شد و پس از بررسی مدیریت تعیین تکلیف می‌شود.' } as const;
+      return isFreeTrial
+        ? { status: 201, message: 'دوره آزمایشی رایگان فعال شد و تاریخ پایان آن در حساب شما ثبت شد.' } as const
+        : { status: 201, message: 'درخواست اشتراک ثبت شد و پس از بررسی مدیریت تعیین تکلیف می‌شود.' } as const;
     });
 
     if (result.status !== 201) {
