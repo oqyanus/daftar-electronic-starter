@@ -13,7 +13,7 @@ export async function getAccountPanelData(userId: string) {
       .from(subscriptions).leftJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id)).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(20),
     db.select({ id: paymentTransactions.id, provider: paymentTransactions.provider, amount: paymentTransactions.amount, currencyCode: paymentTransactions.currencyCode, status: paymentTransactions.status, providerReference: paymentTransactions.providerReference, createdAt: paymentTransactions.createdAt })
       .from(paymentTransactions).where(eq(paymentTransactions.userId, userId)).orderBy(desc(paymentTransactions.createdAt)).limit(20),
-    db.select({ id: userDevices.id, deviceName: userDevices.deviceName, platform: userDevices.platform, lastSeenAt: userDevices.lastSeenAt, createdAt: userDevices.createdAt, revokedAt: userDevices.revokedAt })
+    db.select({ id: userDevices.id, deviceKey: userDevices.deviceKey, deviceName: userDevices.deviceName, platform: userDevices.platform, lastSeenAt: userDevices.lastSeenAt, createdAt: userDevices.createdAt, revokedAt: userDevices.revokedAt })
       .from(userDevices).where(eq(userDevices.userId, userId)).orderBy(desc(userDevices.lastSeenAt)).limit(30),
     db.select({ id: organizationMemberships.id, organizationName: organizations.name, organizationStatus: organizations.status, role: organizationMemberships.role, status: organizationMemberships.status, createdAt: organizationMemberships.createdAt })
       .from(organizationMemberships).innerJoin(organizations, eq(organizationMemberships.organizationId, organizations.id)).where(eq(organizationMemberships.userId, userId)).orderBy(desc(organizationMemberships.createdAt)).limit(20),
