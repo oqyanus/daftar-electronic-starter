@@ -1450,6 +1450,9 @@ test('all state-changing API routes enforce trusted-origin checks', () => {
     '../app/api/admin/subscriptions/[id]/route.ts',
     '../app/api/admin/imports/preview/route.ts',
     '../app/api/account/password/force-change/route.ts',
+    '../app/api/account/profile/route.ts',
+    '../app/api/account/subscriptions/route.ts',
+    '../app/api/account/devices/[id]/route.ts',
   ];
 
   for (const route of sharedGuardRoutes) {
