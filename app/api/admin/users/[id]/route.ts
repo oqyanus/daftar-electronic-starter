@@ -61,9 +61,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const db = getDb();
     const result = await db.transaction(async (tx) => {
-      // Serialize all operations that could disable or demote an active admin.
-      if ((hasRole && input.role === 'user') || (hasBanned && input.banned === true)) {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('daap-admin-active-role-guard'))`);
+      // Serialize every role/status mutation and re-check the actor within
+      // the same transaction so a concurrently demoted admin cannot continue.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('daap-admin-active-role-guard'))`);
+      const [currentActor] = await tx.select({
+        role: user.role,
+        banned: user.banned,
+        mustChangePassword: user.mustChangePassword,
+      }).from(user).where(eq(user.id, actor.id)).for('update').limit(1);
+      const actorRoles = String(currentActor?.role || 'user').split(',').map((value) => value.trim());
+      if (!currentActor || currentActor.banned || currentActor.mustChangePassword || !actorRoles.includes('admin')) {
+        return { status: 403, error: 'دسترسی مدیریت این حساب دیگر فعال نیست.' } as const;
       }
 
       const [target] = await tx.select({
