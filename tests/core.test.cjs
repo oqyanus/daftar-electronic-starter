@@ -1433,6 +1433,16 @@ test('state-changing routes require an exact configured trusted Origin', () => {
   }
 });
 
+test('cloud document API requires a registered device key for every authenticated request', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../app/api/cloud/documents/route.ts'), 'utf8');
+  assert.match(source, /x-daap-device-key/);
+  assert.match(source, /FROM user_devices/);
+  assert.match(source, /revoked_at IS NULL/);
+  const client = fs.readFileSync(path.join(__dirname, '../lib/local-cloud-sync.ts'), 'utf8');
+  assert.match(client, /registerCurrentDevice/);
+  assert.match(client, /X-DAAP-Device-Key/);
+});
+
 test('all state-changing API routes enforce trusted-origin checks', () => {
   const sharedGuardRoutes = [
     '../app/api/admin/settings/route.ts',
@@ -1452,6 +1462,7 @@ test('all state-changing API routes enforce trusted-origin checks', () => {
     '../app/api/account/password/force-change/route.ts',
     '../app/api/account/profile/route.ts',
     '../app/api/account/subscriptions/route.ts',
+    '../app/api/account/devices/route.ts',
     '../app/api/account/devices/[id]/route.ts',
   ];
 
