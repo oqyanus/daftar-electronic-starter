@@ -1,24 +1,117 @@
-import { and, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
-import { getPanelActor } from '@/lib/server/panel-guards';
+import { getPanelActor, writePanelAudit } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
-import { planPrices, subscriptionPlans, subscriptions } from '@/lib/server/schema';
+import { auditLogs, currencies, planPrices, subscriptionPlans, subscriptions, user } from '@/lib/server/schema';
+import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const noStore = { 'Cache-Control': 'no-store' };
+const MAX_BODY_BYTES = 2_048;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
+  if (!hasTrustedRequestOrigin(request)) {
+    return NextResponse.json({ error: 'مبدأ درخواست مجاز نیست.' }, { status: 403, headers: noStore });
+  }
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return NextResponse.json({ error: 'نوع محتوای درخواست باید JSON باشد.' }, { status: 415, headers: noStore });
+  }
+
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: 'درخواست بیش از حد مجاز است.' }, { status: 413, headers: noStore });
+  }
+
+  let body: unknown;
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'درخواست بیش از حد مجاز است.' }, { status: 413, headers: noStore });
+    }
+    body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: 'ساختار درخواست معتبر نیست.' }, { status: 400, headers: noStore });
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'طرح و ارز را انتخاب کنید.' }, { status: 400, headers: noStore });
+  }
+  const input = body as Record<string, unknown>;
+  const planId = typeof input.planId === 'string' ? input.planId.trim() : '';
+  const currencyCode = typeof input.currencyCode === 'string' ? input.currencyCode.trim().toUpperCase() : '';
+  if (!UUID_PATTERN.test(planId) || !/^[A-Z]{3,8}$/.test(currencyCode)) {
+    return NextResponse.json({ error: 'شناسه طرح یا کد ارز معتبر نیست.' }, { status: 400, headers: noStore });
+  }
+
   try {
     const actor = await getPanelActor();
-    if (!actor) return NextResponse.json({ error: 'ابتدا وارد حساب شوید.' }, { status: 401 });
-    const body = await request.json();
-    if (typeof body.planId !== 'string' || typeof body.currencyCode !== 'string') return NextResponse.json({ error: 'طرح و ارز را انتخاب کنید.' }, { status: 400 });
+    if (!actor) return NextResponse.json({ error: 'ابتدا وارد حساب شوید.' }, { status: 401, headers: noStore });
+
     const db = getDb();
-    const [plan] = await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id, body.planId), eq(subscriptionPlans.enabled, true))).limit(1);
-    if (!plan) return NextResponse.json({ error: 'طرح انتخاب‌شده فعال نیست.' }, { status: 404 });
-    const [price] = await db.select().from(planPrices).where(and(eq(planPrices.planId, plan.id), eq(planPrices.currencyCode, body.currencyCode), eq(planPrices.enabled, true))).limit(1);
-    if (!price && !plan.isNegotiable) return NextResponse.json({ error: 'برای این طرح و ارز، قیمت فعالی تعریف نشده است.' }, { status: 400 });
-    const existing = await db.select({ id: subscriptions.id }).from(subscriptions).where(and(eq(subscriptions.userId, actor.id), inArray(subscriptions.status, ['pending', 'active']))).limit(1);
-    if (existing.length) return NextResponse.json({ error: 'برای این حساب یک اشتراک فعال یا در انتظار بررسی وجود دارد.' }, { status: 409 });
-    await db.insert(subscriptions).values({ id: randomUUID(), userId: actor.id, planId: plan.id, status: 'pending', currencyCode: body.currencyCode, amount: String(price?.amount ?? 0) });
-    return NextResponse.json({ message: 'درخواست اشتراک ثبت شد و پس از بررسی مدیریت تعیین تکلیف می‌شود.' }, { status: 201 });
-  } catch { return NextResponse.json({ error: 'ثبت درخواست اشتراک انجام نشد.' }, { status: 503 }); }
+    const result = await db.transaction(async (tx) => {
+      // Serialize subscription requests for this account to prevent concurrent
+      // requests from creating more than one pending/active subscription.
+      await tx.execute(sql`SELECT id FROM "user" WHERE id = ${actor.id} FOR UPDATE`);
+
+      const [plan] = await tx.select()
+        .from(subscriptionPlans)
+        .where(and(eq(subscriptionPlans.id, planId), eq(subscriptionPlans.enabled, true)))
+        .limit(1);
+      if (!plan) return { status: 404, error: 'طرح انتخاب‌شده فعال نیست.' } as const;
+
+      const [currency] = await tx.select({ code: currencies.code })
+        .from(currencies)
+        .where(and(eq(currencies.code, currencyCode), eq(currencies.enabled, true)))
+        .limit(1);
+      if (!currency) return { status: 400, error: 'ارز انتخاب‌شده فعال نیست.' } as const;
+
+      const [price] = await tx.select()
+        .from(planPrices)
+        .where(and(eq(planPrices.planId, plan.id), eq(planPrices.currencyCode, currencyCode), eq(planPrices.enabled, true)))
+        .limit(1);
+      if (!price && !plan.isNegotiable) {
+        return { status: 400, error: 'برای این طرح و ارز، قیمت فعالی تعریف نشده است.' } as const;
+      }
+
+      const existing = await tx.select({ id: subscriptions.id })
+        .from(subscriptions)
+        .where(and(eq(subscriptions.userId, actor.id), inArray(subscriptions.status, ['pending', 'active'])))
+        .limit(1);
+      if (existing.length) {
+        return { status: 409, error: 'برای این حساب یک اشتراک فعال یا در انتظار بررسی وجود دارد.' } as const;
+      }
+
+      const subscriptionId = randomUUID();
+      await tx.insert(subscriptions).values({
+        id: subscriptionId,
+        userId: actor.id,
+        planId: plan.id,
+        status: 'pending',
+        currencyCode,
+        amount: String(price?.amount ?? 0),
+      });
+      await tx.insert(auditLogs).values({
+        id: randomUUID(),
+        actorUserId: actor.id,
+        action: 'subscription.requested',
+        entityType: 'subscription',
+        entityId: subscriptionId,
+        metadata: { planId: plan.id, currencyCode },
+        createdAt: new Date(),
+      });
+
+      return { status: 201, message: 'درخواست اشتراک ثبت شد و پس از بررسی مدیریت تعیین تکلیف می‌شود.' } as const;
+    });
+
+    if (result.status !== 201) {
+      return NextResponse.json({ error: result.error }, { status: result.status, headers: noStore });
+    }
+    return NextResponse.json({ message: result.message }, { status: 201, headers: noStore });
+  } catch {
+    return NextResponse.json({ error: 'ثبت درخواست اشتراک انجام نشد.' }, { status: 503, headers: noStore });
+  }
 }
