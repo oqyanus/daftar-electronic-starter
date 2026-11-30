@@ -8,6 +8,7 @@ import {
   type LocalCloudSyncVersion,
   type LocalVaultStoredRecord,
 } from './local-db';
+import { registerCurrentDevice } from './client-device';
 
 const API_PATH = '/api/cloud/documents';
 const PAGE_SIZE = 100;
