@@ -92,6 +92,12 @@ jobs:
           });
           '
 
+      - name: Validate isolated staging Compose profile
+        run: |
+          docker compose --env-file deploy/env.staging.example -f deploy/compose.yml -f deploy/compose.staging.yml config --quiet
+          grep -Fq '127.0.0.1:3001:3000' deploy/compose.staging.yml
+          grep -Fq 'daap-staging-postgres' deploy/compose.staging.yml
+
       - name: Verify private deployment files are excluded from Docker build
         run: |
           grep -Fxq 'deploy/env.production' .dockerignore

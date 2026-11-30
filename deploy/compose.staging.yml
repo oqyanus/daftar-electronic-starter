@@ -1,0 +1,22 @@
+services:
+  db:
+    environment:
+      POSTGRES_DB: daap_staging
+      POSTGRES_USER: ${POSTGRES_USER:-daap_staging}
+    volumes:
+      - daap_staging_postgres:/var/lib/postgresql/data
+
+  app:
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-daap_staging}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/env.staging}@db:5432/daap_staging
+      BETTER_AUTH_URL: http://localhost:3001
+      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3001
+      DAAP_ENVIRONMENT: staging
+      DAAP_ENABLE_TEST_AUTH: "true"
+      DAAP_TEST_PHONE_NUMBERS: ${DAAP_TEST_PHONE_NUMBERS:-+15555550101,+15555550102}
+    ports:
+      - "127.0.0.1:3001:3000"
+
+volumes:
+  daap_staging_postgres:
+    name: daap-staging-postgres

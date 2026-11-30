@@ -24,6 +24,7 @@ local.properties
 
 # VPS deployment secrets and encrypted database backups (never commit)
 deploy/env.production
+deploy/env.staging
 deploy/backup.env
 /backups/
 

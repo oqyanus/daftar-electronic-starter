@@ -10,6 +10,7 @@ coverage
 .env.*
 .env.local
 deploy/env.production
+deploy/env.staging
 deploy/backup.env
 backups/
 *.dump.age
