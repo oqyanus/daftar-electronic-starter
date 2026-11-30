@@ -252,7 +252,8 @@ test('bulk import preview is admin-only and records aggregate counts without cre
   assert.match(panel, /parseXlsxImportFile/);
   assert.match(panel, /\.xlsx/);
   assert.match(panel, /executeImport/);
-  assert.match(adminPage, /getCloudConfigStatus\(\)\.smsDeliveryConfigured/);
+  assert.match(adminPage, /readiness\.smsDeliveryConfigured/);
+  assert.match(adminPage, /readiness\.emailDeliveryConfigured/);
 });
 
 
