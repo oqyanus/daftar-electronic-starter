@@ -35,12 +35,17 @@ export async function getAccountPanelData(userId: string) {
       .where(and(eq(paymentProviders.enabled, true), eq(paymentProviders.providerType, 'sandbox')))
       .orderBy(paymentProviders.title).limit(20),
   ]);
-  const activeSubscriptions = subs.filter((x) => x.status === 'active').length;
+  const now = Date.now();
+  const normalizedSubscriptions = subs.map((item) => ({
+    ...item,
+    status: item.status === 'active' && item.endsAt && item.endsAt.getTime() <= now ? 'expired' : item.status,
+  }));
+  const activeSubscriptions = normalizedSubscriptions.filter((item) => item.status === 'active').length;
   const pendingPayments = payments.filter((x) => x.status === 'pending').length;
   const activeDevices = devices.filter((x) => !x.revokedAt).length;
   return {
     summary: { cloudDocuments: Number(docs[0]?.documents ?? 0), cloudBytes: Number(docs[0]?.bytes ?? 0), activeSubscriptions, pendingPayments, activeDevices },
-    subscriptions: subs.map((x) => ({ ...x, amount: String(x.amount), startsAt: x.startsAt?.toISOString() ?? null, endsAt: x.endsAt?.toISOString() ?? null, createdAt: x.createdAt.toISOString() })),
+    subscriptions: normalizedSubscriptions.map((x) => ({ ...x, amount: String(x.amount), startsAt: x.startsAt?.toISOString() ?? null, endsAt: x.endsAt?.toISOString() ?? null, createdAt: x.createdAt.toISOString() })),
     payments: payments.map((x) => ({ ...x, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
     devices: devices.map((x) => ({ ...x, lastSeenAt: x.lastSeenAt.toISOString(), createdAt: x.createdAt.toISOString(), revokedAt: x.revokedAt?.toISOString() ?? null })),
     memberships: memberships.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
@@ -67,7 +72,7 @@ export async function getAdminPanelData() {
     db.select({ value: count() }).from(paymentTransactions).where(eq(paymentTransactions.status, 'pending')),
     db.select({ value: count() }).from(cloudDocuments).where(isNull(cloudDocuments.deletedAt)),
     db.select({ id: user.id, name: user.name, email: user.email, contactEmail: user.contactEmail, phoneNumber: user.phoneNumber, phoneNumberVerified: user.phoneNumberVerified, mustChangePassword: user.mustChangePassword, role: user.role, banned: user.banned, createdAt: user.createdAt }).from(user).orderBy(desc(user.createdAt)).limit(100),
-    db.select({ id: subscriptions.id, status: subscriptions.status, amount: subscriptions.amount, currencyCode: subscriptions.currencyCode, createdAt: subscriptions.createdAt, userId: user.id, userName: user.name, planTitle: subscriptionPlans.title, planTier: subscriptionPlans.tier, isSandbox: sql<boolean>`exists (select 1 from payment_transactions where payment_transactions.subscription_id = ${subscriptions.id} and payment_transactions.provider like 'sandbox:%')` }).from(subscriptions).leftJoin(user, eq(subscriptions.userId, user.id)).leftJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id)).orderBy(desc(subscriptions.createdAt)).limit(100),
+    db.select({ id: subscriptions.id, status: subscriptions.status, amount: subscriptions.amount, currencyCode: subscriptions.currencyCode, createdAt: subscriptions.createdAt, userId: user.id, userName: user.name, planTitle: subscriptionPlans.title, planTier: subscriptionPlans.tier, endsAt: subscriptions.endsAt, isSandbox: sql<boolean>`exists (select 1 from payment_transactions where payment_transactions.subscription_id = ${subscriptions.id} and payment_transactions.provider like 'sandbox:%')` }).from(subscriptions).leftJoin(user, eq(subscriptions.userId, user.id)).leftJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id)).orderBy(desc(subscriptions.createdAt)).limit(100),
     db.select({ id: paymentTransactions.id, status: paymentTransactions.status, provider: paymentTransactions.provider, amount: paymentTransactions.amount, currencyCode: paymentTransactions.currencyCode, providerReference: paymentTransactions.providerReference, createdAt: paymentTransactions.createdAt, userName: user.name, userId: user.id }).from(paymentTransactions).leftJoin(user, eq(paymentTransactions.userId, user.id)).orderBy(desc(paymentTransactions.createdAt)).limit(100),
     db.select({ id: organizations.id, name: organizations.name, slug: organizations.slug, status: organizations.status, ownerUserId: organizations.ownerUserId, ownerName: user.name, createdAt: organizations.createdAt }).from(organizations).leftJoin(user, eq(organizations.ownerUserId, user.id)).orderBy(desc(organizations.createdAt)).limit(100),
     db.select({ id: subscriptionPlans.id, code: subscriptionPlans.code, tier: subscriptionPlans.tier, title: subscriptionPlans.title, durationMonths: subscriptionPlans.durationMonths, durationDays: subscriptionPlans.durationDays, trialDays: subscriptionPlans.trialDays, features: subscriptionPlans.features, enabled: subscriptionPlans.enabled, isNegotiable: subscriptionPlans.isNegotiable, sortOrder: subscriptionPlans.sortOrder }).from(subscriptionPlans).orderBy(subscriptionPlans.sortOrder).limit(100),
@@ -100,7 +105,7 @@ export async function getAdminPanelData() {
   return {
     summary: { users: Number(usersCount[0]?.value ?? 0), activeUsers: Number(activeUsers[0]?.value ?? 0), bannedUsers: Number(bannedUsers[0]?.value ?? 0), organizations: Number(organizationsCount[0]?.value ?? 0), subscriptions: Number(subscriptionsCount[0]?.value ?? 0), pendingSubscriptions: Number(pendingSubscriptions[0]?.value ?? 0), payments: Number(paymentsCount[0]?.value ?? 0), pendingPayments: Number(pendingPayments[0]?.value ?? 0), cloudDocuments: Number(documentsCount[0]?.value ?? 0) },
     users: users.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
-    subscriptions: subscriptionsRows.map((x) => ({ ...x, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
+    subscriptions: subscriptionsRows.map((x) => ({ ...x, status: x.status === 'active' && x.endsAt && x.endsAt.getTime() <= Date.now() ? 'expired' : x.status, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
     payments: payments.map((x) => ({ ...x, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
     organizations: organizationsRows.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
     plans: plans.map((x) => ({ ...x, features: x.features ?? [] })),
