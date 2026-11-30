@@ -26,9 +26,9 @@ if (!process.env.DATABASE_URL) {
 function isStagingTestAuthEnabled() {
   if (process.env.DAAP_ENVIRONMENT !== 'staging' || process.env.DAAP_ENABLE_TEST_AUTH !== 'true') return false;
   const phones = (process.env.DAAP_TEST_PHONE_NUMBERS || '').split(',').map((value) => value.trim())
-    .filter((value) => /^\\+[1-9]\\d{7,14}$/.test(value));
+    .filter((value) => /^\+[1-9]\d{7,14}$/.test(value));
   try {
-    const databaseName = decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.replace(/^\\//, ''));
+    const databaseName = decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.replace(/^\//, ''));
     return databaseName === 'daap_staging' && phones.length >= 2;
   } catch {
     return false;
