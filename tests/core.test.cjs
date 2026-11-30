@@ -1449,6 +1449,7 @@ test('free trial subscriptions auto-activate once and expire by their configured
   assert.match(route, /subscription\.trial_activated/);
   assert.match(route, /plan\.tier\.toLowerCase\(\) === 'free'/);
   assert.match(route, /priorTrial/);
+  assert.match(route, /isNotNull\(subscriptions\.startsAt\)/);
   assert.match(route, /startsAt: isFreeTrial \? now : null/);
   assert.match(route, /endsAt,/);
   assert.match(route, /status: isFreeTrial \? 'active' : 'pending'/);
