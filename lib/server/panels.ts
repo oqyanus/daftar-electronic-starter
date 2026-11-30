@@ -110,7 +110,7 @@ export async function getAdminPanelData() {
   return {
     summary: { users: Number(usersCount[0]?.value ?? 0), activeUsers: Number(activeUsers[0]?.value ?? 0), bannedUsers: Number(bannedUsers[0]?.value ?? 0), organizations: Number(organizationsCount[0]?.value ?? 0), subscriptions: Number(subscriptionsCount[0]?.value ?? 0), pendingSubscriptions: Number(pendingSubscriptions[0]?.value ?? 0), payments: Number(paymentsCount[0]?.value ?? 0), pendingPayments: Number(pendingPayments[0]?.value ?? 0), cloudDocuments: Number(documentsCount[0]?.value ?? 0) },
     users: users.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
-    subscriptions: subscriptionsRows.map((x) => ({ ...x, status: x.status === 'active' && x.endsAt && x.endsAt.getTime() <= Date.now() ? 'expired' : x.status, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
+    subscriptions: subscriptionsRows.map((x) => ({ ...x, status: x.status === 'active' && x.endsAt && x.endsAt.getTime() <= Date.now() ? 'expired' : x.status, amount: String(x.amount), startsAt: x.startsAt?.toISOString() ?? null, endsAt: x.endsAt?.toISOString() ?? null, createdAt: x.createdAt.toISOString() })),
     payments: payments.map((x) => ({ ...x, amount: String(x.amount), createdAt: x.createdAt.toISOString() })),
     organizations: organizationsRows.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
     plans: plans.map((x) => ({ ...x, features: x.features ?? [] })),
