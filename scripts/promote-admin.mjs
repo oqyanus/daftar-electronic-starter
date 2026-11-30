@@ -5,18 +5,21 @@ import pg from 'pg';
 
 dotenv.config({ path: '.env.local' });
 
-const email = process.argv[2]?.trim().toLowerCase();
-if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-  console.error('Usage: npm run admin:promote -- admin@example.com');
+const identifier = process.argv[2]?.trim() || '';
+const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
+const isPhone = /^\\+[1-9]\\d{7,14}$/.test(identifier);
+
+if (!isEmail && !isPhone) {
+  console.error('Usage: npm run admin:promote -- <verified-email-or-phone-E164>');
   process.exit(1);
 }
 
 if (process.env.DAAP_ALLOW_ADMIN_BOOTSTRAP !== 'true') {
-  console.error('Bootstrap blocked. Set DAAP_ALLOW_ADMIN_BOOTSTRAP=true locally for this one-time operation.');
+  console.error('Bootstrap blocked. Set DAAP_ALLOW_ADMIN_BOOTSTRAP=true for this one-time operation.');
   process.exit(1);
 }
 if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is not configured in .env.local.');
+  console.error('DATABASE_URL is not configured.');
   process.exit(1);
 }
 
@@ -53,19 +56,30 @@ try {
     throw new Error('ADMIN_ALREADY_EXISTS: bootstrap is one-time only.');
   }
 
-  const target = await client.query(
-    `SELECT id, email, email_verified, banned
-     FROM "user"
-     WHERE lower(email) = $1
-     FOR UPDATE`,
-    [email],
-  );
+  const target = isEmail
+    ? await client.query(
+      `SELECT id, email, email_verified, banned
+       FROM "user"
+       WHERE lower(email) = $1
+       FOR UPDATE`,
+      [identifier.toLowerCase()],
+    )
+    : await client.query(
+      `SELECT id, phone_number, phone_number_verified, banned
+       FROM "user"
+       WHERE phone_number = $1
+       FOR UPDATE`,
+      [identifier],
+    );
 
   if (target.rowCount !== 1) {
     throw new Error('TARGET_ACCOUNT_NOT_FOUND_OR_NOT_UNIQUE');
   }
-  if (target.rows[0].email_verified !== true) {
+  if (isEmail && target.rows[0].email_verified !== true) {
     throw new Error('TARGET_EMAIL_NOT_VERIFIED');
+  }
+  if (isPhone && target.rows[0].phone_number_verified !== true) {
+    throw new Error('TARGET_PHONE_NOT_VERIFIED');
   }
   if (target.rows[0].banned === true) {
     throw new Error('TARGET_ACCOUNT_IS_BANNED');
@@ -77,6 +91,10 @@ try {
     [userId],
   );
 
+  const metadata = isEmail
+    ? { method: 'one_time_cli_bootstrap_email', email: target.rows[0].email }
+    : { method: 'one_time_cli_bootstrap_phone', phoneLastFour: identifier.slice(-4) };
+
   await client.query(
     `INSERT INTO audit_logs
        (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
@@ -86,13 +104,13 @@ try {
       'admin.bootstrap',
       'user',
       userId,
-      JSON.stringify({ method: 'one_time_cli_bootstrap', email }),
+      JSON.stringify(metadata),
     ],
   );
 
   await client.query('COMMIT');
   transactionOpen = false;
-  console.log('Initial administrator successfully created. Disable DAAP_ALLOW_ADMIN_BOOTSTRAP immediately.');
+  console.log('Initial administrator successfully created. Bootstrap permission was used only for this process.');
 } catch (error) {
   if (transactionOpen) {
     try { await client.query('ROLLBACK'); } catch { /* preserve original failure */ }
