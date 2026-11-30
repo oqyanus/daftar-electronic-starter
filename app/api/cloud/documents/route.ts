@@ -75,6 +75,21 @@ async function authenticate(request: NextRequest): Promise<AuthResult> {
     if (account.rows[0].mustChangePassword === true) {
       return { ok: false, response: jsonError('PASSWORD_CHANGE_REQUIRED', 403) };
     }
+
+    const deviceKey = request.headers.get('x-daap-device-key') || '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceKey)) {
+      return { ok: false, response: jsonError('DEVICE_REGISTRATION_REQUIRED', 403) };
+    }
+    const device = await getPool().query(
+      `SELECT id FROM user_devices
+       WHERE user_id = $1 AND device_key = $2 AND revoked_at IS NULL
+       LIMIT 1`,
+      [user.id, deviceKey],
+    );
+    if (!device.rows.length) {
+      return { ok: false, response: jsonError('DEVICE_REVOKED_OR_NOT_REGISTERED', 403) };
+    }
+
     return { ok: true, userId: user.id };
   } catch {
     return { ok: false, response: jsonError('CLOUD_AUTH_UNAVAILABLE', 503) };
