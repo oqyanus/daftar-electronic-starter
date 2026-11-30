@@ -79,14 +79,16 @@ export default function CloudAccountPanel({ smsDeliveryConfigured = false, email
             {otpSent && <button type="button" className="cloud-account-secondary" onClick={() => { setOtpSent(false); setCode(''); setMessage(''); }}>تغییر شماره</button>}
           </div>
         ) : (
-          {!emailDeliveryConfigured && <p className="cloud-account-message" role="status">ورود ایمیلی برای حساب‌های تأییدشده برقرار است؛ ثبت‌نام جدید ایمیلی تا اتصال سرویس ایمیل غیرفعال است.</p>}
-          <form className="cloud-account-form" onSubmit={(event) => void submitEmail(event)}>
+          <>
+            {!emailDeliveryConfigured && <p className="cloud-account-message" role="status">ورود ایمیلی برای حساب‌های تأییدشده برقرار است؛ ثبت‌نام جدید ایمیلی تا اتصال سرویس ایمیل غیرفعال است.</p>}
+            <form className="cloud-account-form" onSubmit={(event) => void submitEmail(event)}>
             {emailFlow === 'sign-up' && <label><UserRound size={15}/> نام و نام خانوادگی<input value={name} onChange={(event) => setName(event.target.value)} required minLength={2}/></label>}
             <label><Mail size={15}/> ایمیل<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" dir="ltr"/></label>
             <label><KeyRound size={15}/> رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} autoComplete={emailFlow === 'sign-up' ? 'new-password' : 'current-password'} dir="ltr"/></label>
             <button type="submit" className="cloud-account-submit" disabled={busy || password.length < 12 || (emailFlow === 'sign-up' && (!emailDeliveryConfigured || name.trim().length < 2))}>{busy ? 'در حال بررسی…' : emailFlow === 'sign-up' ? 'ساخت حساب' : 'ورود به حساب'}</button>
             <button type="button" className="cloud-account-secondary" onClick={() => { setEmailFlow(emailFlow === 'sign-in' ? 'sign-up' : 'sign-in'); setMessage(''); }}>{emailFlow === 'sign-in' ? 'ساخت حساب جدید' : 'قبلاً حساب ساخته‌ام'}</button>
-          </form>
+            </form>
+          </>
         )}
         {message && <p className="cloud-account-message" role="status">{message}</p>}
         <p className="cloud-account-security"><ShieldCheck size={15}/> رمز عبور به‌صورت متن آشکار ذخیره نمی‌شود. ارسال پیامک و ایمیل تا زمان پیکربندی امن ارائه‌دهنده مربوط فعال نخواهد بود.</p>
