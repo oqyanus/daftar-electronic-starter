@@ -29,6 +29,7 @@ const subscriptionStatusLabel = (status: string) => ({
   active: 'فعال',
   cancelled: 'لغوشده',
   rejected: 'ردشده',
+  expired: 'پایان‌یافته',
   sandbox_approved: 'تأیید آزمایشی · بدون اشتراک واقعی',
   sandbox_declined: 'رد آزمایشی',
 }[status] || status);
