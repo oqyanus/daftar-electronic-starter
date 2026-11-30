@@ -1046,7 +1046,7 @@ test('PWA service worker keeps the offline fallback mandatory and optional asset
   const fetchSection = worker.slice(fetchStart);
 
   assert.match(worker, /const CACHE_NAME = 'daftar-shell-v28'/);
-  assert.match(worker, /const PRIVATE_PAGE_PREFIXES = \['\\/account', '\\/admin'\]/);
+  assert.ok(worker.includes("const PRIVATE_PAGE_PREFIXES = ['/account', '/admin'];"));
   assert.match(worker, /function isPrivatePagePath\(pathname\)/);
   assert.match(installSection, /await cache\.add\(OFFLINE_FALLBACK\)/);
   assert.match(installSection, /precacheOptionalAsset\(cache, '\/daap-logo\.png'\)/);
@@ -1063,12 +1063,20 @@ test('PWA service worker keeps the offline fallback mandatory and optional asset
   const assetsStart = fetchSection.indexOf('// Cache same-origin app assets', navigationStart);
   const navigationSection = fetchSection.slice(navigationStart, assetsStart);
   const privateStart = navigationSection.indexOf('if (isPrivatePagePath(url.pathname))');
-  const publicStart = navigationSection.indexOf('event.respondWith((async () => {\\n      const cache = await caches.open(CACHE_NAME);\\n      try {\\n        const response = await fetch(request);', privateStart);
+  const publicMarker = [
+    'event.respondWith((async () => {',
+    '      const cache = await caches.open(CACHE_NAME);',
+    '      try {',
+    '        const response = await fetch(request);',
+  ].join(String.fromCharCode(10));
+  const publicStart = navigationSection.indexOf(publicMarker, privateStart);
   const privateSection = navigationSection.slice(privateStart, publicStart);
   assert.ok(privateStart >= 0 && publicStart > privateStart);
-  assert.match(privateSection, /fetch\\(request, \\{ cache: 'no-store' \\}\\)/);
-  assert.match(privateSection, /cache\\.match\\(OFFLINE_FALLBACK\\)/);
-  assert.doesNotMatch(privateSection, /cache\\.put\\(|cache\\.match\\(request\\)|cache\\.match\\(APP_ROOT\\)/);
+  assert.ok(privateSection.includes("fetch(request, { cache: 'no-store' })"));
+  assert.ok(privateSection.includes('cache.match(OFFLINE_FALLBACK)'));
+  assert.equal(privateSection.includes('cache.put('), false);
+  assert.equal(privateSection.includes('cache.match(request)'), false);
+  assert.equal(privateSection.includes('cache.match(APP_ROOT)'), false);
   assert.match(fetchSection, /const response = await fetch\(request\)/);
   assert.match(fetchSection, /cache\.match\(request\)[\s\S]*cache\.match\(APP_ROOT\)[\s\S]*cache\.match\(OFFLINE_FALLBACK\)/);
   assert.match(fetchSection, /url\.searchParams\.has\('_rsc'\)/);
