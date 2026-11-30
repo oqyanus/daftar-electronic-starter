@@ -8,10 +8,23 @@ const { getLocalDB, saveNotebook, saveNotebookAndPages, listNotebooks } = requir
 const { encryptLocalRecord } = require('../.test-build/local-crypto.js');
 const { getLocalVaultSessionKey, lockLocalVaultSession } = require('../.test-build/local-vault-session.js');
 const { enableEncryptedLocalVaultPrimaryStorage } = require('../.test-build/local-vault-migration.js');
-const { enableLocalCloudSync, getLocalCloudSyncStatus, syncLocalCloudDocuments, resolveLocalCloudSyncConflict, listLocalCloudSyncConflicts } = require('../.test-build/local-cloud-sync.js');
+const { enableLocalCloudSync, getLocalCloudSyncStatus, syncLocalCloudDocuments: syncLocalCloudDocumentsImpl, resolveLocalCloudSyncConflict, listLocalCloudSyncConflicts } = require('../.test-build/local-cloud-sync.js');
 
 function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+async function syncLocalCloudDocuments(fetcher) {
+  return syncLocalCloudDocumentsImpl(async (input, init = {}) => {
+    if (String(input) === '/api/account/devices') {
+      const identity = JSON.parse(init.body);
+      assert.match(identity.deviceKey, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      return jsonResponse({ message: 'دستگاه فعال است.', created: false });
+    }
+    const headers = new Headers(init.headers || {});
+    assert.match(headers.get('X-DAAP-Device-Key') || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    return fetcher(input, init);
+  });
 }
 
 test('cloud sync queues ciphertext only, pushes, pulls remote documents and preserves conflicts', async () => {
@@ -26,7 +39,15 @@ test('cloud sync queues ciphertext only, pushes, pulls remote documents and pres
       addEventListener(name, listener) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(listener); },
       removeEventListener(name, listener) { listeners.get(name)?.delete(listener); },
       dispatchEvent(event) { for (const listener of listeners.get(event.type) ?? []) listener(event); return true; },
-      setTimeout() { return timerId++; }, clearTimeout() {}, localStorage: { setItem() {} },
+      setTimeout() { return timerId++; }, clearTimeout() {},
+      localStorage: (() => {
+        const values = new Map();
+        return {
+          getItem(key) { return values.has(key) ? values.get(key) : null; },
+          setItem(key, value) { values.set(key, String(value)); },
+          removeItem(key) { values.delete(key); },
+        };
+      })(),
     };
     global.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
     await deleteDB(DATABASE_NAME);
