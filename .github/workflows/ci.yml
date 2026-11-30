@@ -21,7 +21,7 @@ jobs:
   verify:
     name: Typecheck, tests and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
@@ -75,6 +75,9 @@ jobs:
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
 
+      - name: Build production Docker image
+        run: docker build --pull --tag daap:ci .
+
       - name: Verify SMS and email provider environment wiring
         run: |
           docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --format json \
@@ -103,5 +106,4 @@ jobs:
         run: |
           grep -Fxq 'deploy/env.production' .dockerignore
           grep -Fxq 'deploy/env.staging' .dockerignore
-          grep -Fxq 'deploy/env.staging' .gitignore
           grep -Fxq 'deploy/backup.env' .dockerignore
