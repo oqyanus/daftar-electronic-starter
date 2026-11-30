@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
-import { getPanelActor, writePanelAudit } from '@/lib/server/panel-guards';
+import { getPanelActor } from '@/lib/server/panel-guards';
 import { getDb } from '@/lib/server/db';
-import { auditLogs, currencies, planPrices, subscriptionPlans, subscriptions, user } from '@/lib/server/schema';
+import { auditLogs, currencies, planPrices, subscriptionPlans, subscriptions } from '@/lib/server/schema';
 import { hasTrustedRequestOrigin } from '@/lib/server/request-security';
 
 export const runtime = 'nodejs';
