@@ -1,7 +1,12 @@
 const CACHE_PREFIX = 'daftar-';
-const CACHE_NAME = 'daftar-shell-v27';
+const CACHE_NAME = 'daftar-shell-v28';
 const APP_ROOT = '/';
 const OFFLINE_FALLBACK = '/offline.html';
+const PRIVATE_PAGE_PREFIXES = ['/account', '/admin'];
+
+function isPrivatePagePath(pathname) {
+  return PRIVATE_PAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 async function precacheOptionalAsset(cache, assetUrl) {
   try {
@@ -94,6 +99,23 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.includes('/_next/webpack-hmr') || url.searchParams.has('_rsc')) return;
 
   if (request.mode === 'navigate') {
+    // Account and admin HTML can contain private user, subscription, payment,
+    // or organization data. Never put these pages in Cache Storage or serve a
+    // previously cached copy after logout / on a shared device.
+    if (isPrivatePagePath(url.pathname)) {
+      event.respondWith((async () => {
+        try {
+          return await fetch(request, { cache: 'no-store' });
+        } catch {
+          const cache = await caches.open(CACHE_NAME);
+          return (await cache.match(OFFLINE_FALLBACK));
+        }
+      })());
+      return;
+    }
+
+    // Only the public notebook shell and its static assets are eligible for
+    // offline navigation caching.
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       try {
