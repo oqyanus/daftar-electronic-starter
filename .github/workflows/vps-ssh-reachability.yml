@@ -1,9 +1,6 @@
 name: VPS SSH reachability check
 
 on:
-  push:
-    branches:
-      - "codex/**"
   workflow_dispatch:
     inputs:
       port:
