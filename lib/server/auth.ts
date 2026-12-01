@@ -44,7 +44,7 @@ async function deliverWebhook(
 }
 
 async function deliverEmail(payload: { to: string; subject: string; text: string }): Promise<void> {
-  const provider = (process.env.DAAP_EMAIL_PROVIDER || 'webhook').trim().toLowerCase();
+  const provider = (process.env.DAAP_EMAIL_PROVIDER || 'disabled').trim().toLowerCase();
   if (provider === 'resend') {
     const apiKey = process.env.DAAP_EMAIL_API_KEY?.trim() || '';
     const from = process.env.DAAP_EMAIL_FROM?.trim() || '';
