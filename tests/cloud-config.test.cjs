@@ -17,6 +17,7 @@ const productionEnv = {
   BETTER_AUTH_SECRET: 's'.repeat(40),
   BETTER_AUTH_URL: 'https://daap.example',
   BETTER_AUTH_TRUSTED_ORIGINS: 'https://www.daap.example',
+  DAAP_EMAIL_PROVIDER: 'webhook',
   DAAP_EMAIL_WEBHOOK_URL: 'https://mailer.example/send',
   DAAP_EMAIL_WEBHOOK_TOKEN: 'email-token',
   DAAP_SMS_WEBHOOK_URL: 'https://sms.example/send',
