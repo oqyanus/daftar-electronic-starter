@@ -89,6 +89,7 @@ jobs:
               "up -d --no-deps app",
               "daap_postgres",
               "BETTER_AUTH_SECRET differs from the live app",
+              'email_provider == "disabled"',
               'bash "$BACKUP_SCRIPT"',
               "DAAP_ROLLBACK_OK",
           ):
