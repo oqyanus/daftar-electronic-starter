@@ -119,6 +119,7 @@ jobs:
               "caddy validate",
               "caddy reload",
               "Caddyfile.before-https-",
+              "the existing app container is not healthy",
               "PostgreSQL and app containers were not restarted",
           )
           for item in required:
