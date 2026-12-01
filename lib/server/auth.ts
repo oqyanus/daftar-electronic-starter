@@ -60,6 +60,7 @@ async function deliverEmail(payload: { to: string; subject: string; text: string
     if (!response.ok) throw new Error('DAAP_EMAIL_RESEND_FAILED_' + response.status);
     return;
   }
+  if (provider === 'disabled') throw new Error('DAAP_EMAIL_DELIVERY_DISABLED');
   if (provider !== 'webhook') throw new Error('DAAP_EMAIL_PROVIDER_UNSUPPORTED');
   await deliverWebhook(process.env.DAAP_EMAIL_WEBHOOK_URL, process.env.DAAP_EMAIL_WEBHOOK_TOKEN, payload, 'EMAIL');
 }
