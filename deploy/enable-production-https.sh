@@ -15,7 +15,7 @@ fail() {
   exit 1
 }
 
-for command_name in docker getent awk sort readlink stat cp cat chmod mktemp rm date curl; do
+for command_name in docker getent awk sort grep readlink stat cp cat chmod mktemp rm date curl; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
 done
 
@@ -94,7 +94,7 @@ printf 'Caddy container reloaded: %s\n' "$CADDY_CONTAINER"
 printf 'Previous Caddyfile backup: %s\n' "$backup_file"
 printf 'PostgreSQL and app containers were not restarted.\n'
 
-if curl -sS -o /dev/null -w 'HTTPS health HTTP %{http_code}\n' \
+if curl --fail -sS -o /dev/null -w 'HTTPS health HTTP %{http_code}\n' \
   --resolve "$domain:443:127.0.0.1" --connect-timeout 4 --max-time 8 \
   "https://$domain/api/health"; then
   printf 'DAAP_HTTPS_HEALTH_REACHABLE\n'
