@@ -41,7 +41,7 @@ chmod 600 deploy/env.production
 
 برای ارسال مستقیم رمز یک‌بارمصرف از کاوه‌نگار، مقدار `DAAP_SMS_PROVIDER=kavenegar` و کلید محرمانه `DAAP_SMS_API_KEY` را تنظیم کنید. مقدار `DAAP_SMS_TEMPLATE` باید نام قالب تأییدشدهٔ VerifyLookup در کاوه‌نگار باشد و متن قالب باید جایگاه `%token` را داشته باشد. فایل Compose این متغیرها را به کانتینر برنامه منتقل می‌کند. حالت جایگزین `DAAP_SMS_PROVIDER=webhook` است که به نشانی HTTPS و token مربوط به `DAAP_SMS_WEBHOOK_URL` و `DAAP_SMS_WEBHOOK_TOKEN` نیاز دارد.
 
-برای تأیید ایمیل هنگام ثبت‌نام و ساخت حساب مدیر اولیه، `DAAP_EMAIL_WEBHOOK_URL` و `DAAP_EMAIL_WEBHOOK_TOKEN` الزامی‌اند؛ نشانی webhook باید HTTPS باشد. این مقادیر نیز فقط در فایل محرمانهٔ روی VPS نگهداری می‌شوند.
+برای استفاده از ثبت‌نام ایمیلی، باید provider ایمیل را روی `resend` یا `webhook` تنظیم و credentialهای معتبر آن را فقط در فایل محرمانهٔ VPS نگهداری کنید. برای مسیر تلفنی با OTP کاوه‌نگار و ساخت مدیر با شماره تأییدشده، سرویس ایمیل لازم نیست؛ در این حالت `DAAP_EMAIL_PROVIDER=disabled` را استفاده کنید.
 
 برای ساخت دو مقدار تصادفی و URL-safe، روی VPS دستور زیر را دو بار جداگانه اجرا کنید و خروجی‌ها را در `POSTGRES_PASSWORD` و `BETTER_AUTH_SECRET` قرار دهید:
 
