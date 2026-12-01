@@ -100,7 +100,7 @@ export function getCloudConfigStatus(env: CloudConfigEnvironment = process.env):
   let trustedOriginsConfigured = false;
   try { resolveTrustedOrigins(env); trustedOriginsConfigured = true; } catch { trustedOriginsConfigured = false; }
 
-  const emailProvider = (env.DAAP_EMAIL_PROVIDER || 'webhook').trim().toLowerCase();
+  const emailProvider = (env.DAAP_EMAIL_PROVIDER || 'disabled').trim().toLowerCase();
   const emailDeliveryConfigured = emailProvider === 'resend'
     ? Boolean(env.DAAP_EMAIL_API_KEY?.trim() && !/\s/.test(env.DAAP_EMAIL_API_KEY) && isValidEmailSender(env.DAAP_EMAIL_FROM))
     : emailProvider === 'webhook'
