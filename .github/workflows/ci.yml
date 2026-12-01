@@ -80,8 +80,8 @@ jobs:
           from pathlib import Path
 
           source = Path("deploy/update-production.sh").read_text(encoding="utf-8")
-          start_marker = "python3 -c '\\n"
-          end_marker = "\\n')\" || fail"
+          start_marker = "python3 -c '\n"
+          end_marker = "\n')"
           start = source.index(start_marker) + len(start_marker)
           end = source.index(end_marker, start)
           compile(source[start:end], "update-production.sh embedded config guard", "exec")
