@@ -84,6 +84,21 @@ test('webhook endpoints require HTTPS in production and reject URL credentials, 
   assert.equal(isSafeWebhookEndpoint(undefined, productionEnv), false);
 });
 
+test('disabled email provider keeps phone-first cloud auth ready without email delivery', () => {
+  const { DAAP_EMAIL_PROVIDER: _provider, DAAP_EMAIL_WEBHOOK_URL: _url, DAAP_EMAIL_WEBHOOK_TOKEN: _token, ...withoutEmailProvider } = productionEnv;
+  const implicitDisabled = getCloudConfigStatus(withoutEmailProvider);
+  assert.equal(implicitDisabled.authReady, true);
+  assert.equal(implicitDisabled.emailDeliveryConfigured, false);
+  assert.equal(implicitDisabled.smsDeliveryConfigured, true);
+  assert.equal(implicitDisabled.messagingReady, false);
+
+  const explicitDisabled = getCloudConfigStatus({ ...productionEnv, DAAP_EMAIL_PROVIDER: 'disabled' });
+  assert.equal(explicitDisabled.authReady, true);
+  assert.equal(explicitDisabled.emailDeliveryConfigured, false);
+  assert.equal(explicitDisabled.smsDeliveryConfigured, true);
+  assert.equal(explicitDisabled.messagingReady, false);
+});
+
 test('provider readiness requires both a valid endpoint and a non-empty bearer token', () => {
   const missingSmsToken = getCloudConfigStatus({ ...productionEnv, DAAP_SMS_WEBHOOK_TOKEN: '' });
   assert.equal(missingSmsToken.authReady, true);
