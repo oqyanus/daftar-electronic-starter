@@ -15,7 +15,7 @@ fail() {
   exit 1
 }
 
-for command_name in docker python3 stat date mktemp rm awk; do
+for command_name in docker python3 stat date mktemp rm awk sleep; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
 done
 
@@ -70,7 +70,7 @@ db = services.get("db", {})
 app = services.get("app", {})
 env = app.get("environment") or {}
 if db.get("ports"):
-    raise SystemExit("PostgreSQl must not publish host ports")
+    raise SystemExit("PostgreSQL must not publish host ports")
 if str(env.get("DAAP_ENVIRONMENT", "production")).lower() != "production":
     raise SystemExit("DAAP_ENVIRONMENT must be production")
 if str(env.get("DAAP_ENABLE_TEST_AUTH", "false")).lower() != "false":
@@ -83,7 +83,7 @@ elif sms_provider == "webhook":
     if not str(env.get("DAAP_SMS_WEBHOOK_URL", "")).startswith("https://") or not str(env.get("DAAP_SMS_WEBHOOK_TOKEN", "")).strip():
         raise SystemExit("secure SMS webhook URL/token are missing")
 else:
-    raise SystemExit(.unsupported production SMS provider")
+    raise SystemExit("unsupported production SMS provider")
 email_provider = str(env.get("DAAP_EMAIL_PROVIDER", "webhook")).lower()
 if email_provider == "resend":
     if not str(env.get("DAAP_EMAIL_API_KEY", "")).strip() or not str(env.get("DAAP_EMAIL_FROM", "")).strip():
