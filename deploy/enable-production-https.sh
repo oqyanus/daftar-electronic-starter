@@ -56,7 +56,7 @@ grep -Fq '{$DAAP_DOMAIN}' "$RELEASE_CADDYFILE" || fail "release Caddyfile does n
 grep -Fq 'reverse_proxy app:3000' "$RELEASE_CADDYFILE" || fail "release Caddyfile does not reverse proxy to the DAAP app"
 
 caddy_image_id="$(docker inspect --format '{{.Image}}' "$CADDY_CONTAINER")"
-docker run --rm --network none \
+docker run --rm --network none --entrypoint caddy \
   -e "DAAP_DOMAIN=$domain" \
   -v "$RELEASE_CADDYFILE:/etc/caddy/Caddyfile:ro" \
   "$caddy_image_id" validate --config /etc/caddy/Caddyfile --adapter caddyfile \
