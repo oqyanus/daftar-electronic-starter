@@ -39,6 +39,11 @@ project="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.
 db_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$DB_CONTAINER")"
 [[ "$db_health" == "healthy" ]] || fail "the existing PostgreSQL container is not healthy"
 
+mapfile -t app_ids < <(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=app")
+[[ "${#app_ids[@]}" -eq 1 ]] || fail "expected exactly one running app container in Compose project $project"
+app_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "${app_ids[0]}")"
+[[ "$app_health" == "healthy" ]] || fail "the existing app container is not healthy"
+
 mapfile -t caddy_ids < <(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=caddy")
 [[ "${#caddy_ids[@]}" -eq 1 ]] || fail "expected exactly one running Caddy container in Compose project $project"
 CADDY_CONTAINER="${caddy_ids[0]}"
