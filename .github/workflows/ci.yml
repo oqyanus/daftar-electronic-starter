@@ -117,6 +117,7 @@ jobs:
               "getent ahostsv4",
               "DAAP_EXPECTED_IPV4",
               "caddy validate",
+              "--entrypoint caddy",
               "caddy reload",
               "Caddyfile.before-https-",
               "the existing app container is not healthy",
@@ -130,7 +131,7 @@ jobs:
           print("PRODUCTION_HTTPS_ACTIVATION_GUARDS_OK")
           PY
 
-          docker run --rm --network none \
+          docker run --rm --network none --entrypoint caddy \
             -e DAAP_DOMAIN=app.daap1.com \
             -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine validate --config /etc/caddy/Caddyfile --adapter caddyfile
