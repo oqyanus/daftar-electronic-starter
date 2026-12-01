@@ -84,8 +84,10 @@ elif sms_provider == "webhook":
         raise SystemExit("secure SMS webhook URL/token are missing")
 else:
     raise SystemExit("unsupported production SMS provider")
-email_provider = str(env.get("DAAP_EMAIL_PROVIDER", "webhook")).lower()
-if email_provider == "resend":
+email_provider = str(env.get("DAAP_EMAIL_PROVIDER", "disabled")).lower()
+if email_provider == "disabled":
+    pass
+elif email_provider == "resend":
     if not str(env.get("DAAP_EMAIL_API_KEY", "")).strip() or not str(env.get("DAAP_EMAIL_FROM", "")).strip():
         raise SystemExit("Resend API key or sender is missing")
 elif email_provider == "webhook":
