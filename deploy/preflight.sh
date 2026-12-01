@@ -165,5 +165,10 @@ fi
 printf 'DAAP preflight passed.\n'
 printf 'Domain resolves: %s\n' "$domain"
 printf 'Production secrets: present, distinct, and valid-format (values were not printed).\n'
+if [[ "$email_provider" == "disabled" ]]; then
+  printf 'Email delivery: disabled; phone OTP remains available, email registration and email password reset are unavailable.\n'
+else
+  printf 'Email delivery provider: %s.\n' "$email_provider"
+fi
 printf 'Docker Engine and production Compose configuration: ready.\n'
 printf 'Before launch, confirm the DNS A record points to this VPS and TCP ports 80/443 are open.\n'
