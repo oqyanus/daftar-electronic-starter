@@ -115,7 +115,7 @@ esac
 validate_optional_webhook "SMS" "DAAP_SMS_WEBHOOK_URL" "DAAP_SMS_WEBHOOK_TOKEN"
 
 email_provider="$(read_optional_env DAAP_EMAIL_PROVIDER)"
-email_provider="${email_provider:-webhook}"
+email_provider="${email_provider:-disabled}"
 email_provider="${email_provider,,}"
 case "$email_provider" in
   webhook)
