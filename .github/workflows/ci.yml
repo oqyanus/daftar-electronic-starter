@@ -75,14 +75,29 @@ jobs:
 
       - name: Validate guarded production updater
         run: |
-          grep -Fq 'up -d --no-deps app' deploy/update-production.sh
-          grep -Fq 'daap_postgres' deploy/update-production.sh
-          grep -Fq 'BETTER_AUTH_SECRET differs from the live app' deploy/update-production.sh
-          grep -Fq 'bash "$BACKUP_SCRIPT"' deploy/update-production.sh
-          if grep -Eq 'compose.*(down|volume prune)' deploy/update-production.sh; then
-            echo 'Production updater must not run compose down or prune volumes.' >&2
-            exit 1
-          fi
+          bash -n deploy/update-production.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("deploy/update-production.sh").read_text(encoding="utf-8")
+          start_marker = "python3 -c '\\n"
+          end_marker = "\\n')\" || fail"
+          start = source.index(start_marker) + len(start_marker)
+          end = source.index(end_marker, start)
+          compile(source[start:end], "update-production.sh embedded config guard", "exec")
+          for required in (
+              "up -d --no-deps app",
+              "daap_postgres",
+              "BETTER_AUTH_SECRET differs from the live app",
+              'bash "$BACKUP_SCRIPT"',
+              "DAAP_ROLLBACK_OK",
+          ):
+              if required not in source:
+                  raise SystemExit(f"missing production safety guard: {required}")
+          if "compose down" in source or "volume prune" in source:
+              raise SystemExit("production updater must not stop the stack or prune volumes")
+          print("PRODUCTION_UPDATER_SYNTAX_AND_GUARDS_OK")
+          PY
 
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
