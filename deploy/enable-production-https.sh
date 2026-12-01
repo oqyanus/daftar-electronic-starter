@@ -54,7 +54,7 @@ caddy_image_id="$(docker inspect --format '{{.Image}}' "$CADDY_CONTAINER")"
 docker run --rm --network none \
   -e "DAAP_DOMAIN=$domain" \
   -v "$RELEASE_CADDYFILE:/etc/caddy/Caddyfile:ro" \
-  "$caddy_image_id" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+  "$caddy_image_id" validate --config /etc/caddy/Caddyfile --adapter caddyfile \
   || fail "the release Caddyfile failed validation; live Caddy was not changed"
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
