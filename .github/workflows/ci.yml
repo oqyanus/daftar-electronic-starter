@@ -70,7 +70,19 @@ jobs:
         run: |
           bash -n deploy/preflight.sh deploy/backup.sh deploy/restore.sh
           bash -n deploy/install-docker-ubuntu.sh deploy/init-staging-env.sh
+          bash -n deploy/update-production.sh
           node --check scripts/promote-admin.mjs
+
+      - name: Validate guarded production updater
+        run: |
+          grep -Fq 'up -d --no-deps app' deploy/update-production.sh
+          grep -Fq 'daap_postgres' deploy/update-production.sh
+          grep -Fq 'BETTER_AUTH_SECRET differs from the live app' deploy/update-production.sh
+          grep -Fq 'bash "$BACKUP_SCRIPT"' deploy/update-production.sh
+          if grep -Eq 'compose.*(down|volume prune)' deploy/update-production.sh; then
+            echo 'Production updater must not run compose down or prune volumes.' >&2
+            exit 1
+          fi
 
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f deploy/compose.yml config --quiet
