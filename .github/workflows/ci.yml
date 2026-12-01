@@ -70,7 +70,7 @@ jobs:
         run: |
           bash -n deploy/preflight.sh deploy/backup.sh deploy/restore.sh
           bash -n deploy/install-docker-ubuntu.sh deploy/init-staging-env.sh
-          bash -n deploy/update-production.sh
+          bash -n deploy/update-production.sh deploy/enable-production-https.sh
           node --check scripts/promote-admin.mjs
 
       - name: Validate guarded production updater
@@ -105,6 +105,34 @@ jobs:
 
       - name: Build production Docker image
         run: docker build --pull --tag daap:ci .
+
+      - name: Validate guarded production HTTPS activation
+        run: |
+          bash -n deploy/enable-production-https.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("deploy/enable-production-https.sh").read_text(encoding="utf-8")
+          required = (
+              "getent ahostsv4",
+              "DAAP_EXPECTED_IPV4",
+              "caddy validate",
+              "caddy reload",
+              "Caddyfile.before-https-",
+              "PostgreSQL and app containers were not restarted",
+          )
+          for item in required:
+              if item not in source:
+                  raise SystemExit(f"missing HTTPS activation guard: {item}")
+          if "docker compose down" in source or "volume prune" in source:
+              raise SystemExit("HTTPS activation must not stop the stack or prune volumes")
+          print("PRODUCTION_HTTPS_ACTIVATION_GUARDS_OK")
+          PY
+
+          docker run --rm --network none \
+            -e DAAP_DOMAIN=app.daap1.com \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Verify SMS and email provider environment wiring
         run: |
