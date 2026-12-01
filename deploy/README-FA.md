@@ -261,13 +261,9 @@ docker compose --env-file deploy/env.production -f deploy/compose.yml up -d --bu
 پس از انتقال و استخراج آرشیو نسخهٔ تازه در پوشهٔ release، از SSH روی خود VPS و با کاربر مجاز اجرا کنید:
 
 ```bash
-cd /opt/daap/releases/<commit>/<extracted-repository-folder>
-DAAP_PRODUCTION_ROOT=/opt/daap \\
-DAAP_ENV_FILE=/opt/daap/deploy/env.production \\
-DAAP_BACKUP_CONFIG=/opt/daap/deploy/backup.env \\
-bash deploy/update-production.sh
+cd /opt/daap/releases/COMMIT/REPOSITORY_DIR && DAAP_PRODUCTION_ROOT=/opt/daap DAAP_ENV_FILE=/opt/daap/deploy/env.production DAAP_BACKUP_CONFIG=/opt/daap/deploy/backup.env bash deploy/update-production.sh
 ```
 
-نام پوشهٔ استخراج‌شده را مطابق نام واقعی پوشهٔ داخل ZIP جایگزین کنید. خروجی موفق باید شامل `DAAP_PRODUCTION_APP_UPDATED` باشد. اگر اسکریپت به‌علت نبودن `backup.env`، نبودن کلید عمومی age، عدم سلامت سرویس فعلی، تفاوت اعتبارنامه‌ها یا نام volume متوقف شد، هیچ سرویس عملیاتی را جایگزین نکنید؛ ابتدا همان پیش‌نیاز را در خود سرور برطرف و دوباره بررسی کنید.
+عبارت‌های `COMMIT` و `REPOSITORY_DIR` را با نام واقعی پوشهٔ release و پوشهٔ داخل ZIP جایگزین کنید. دستور بالا را با همین مقادیر واقعی اجرا کنید؛ متن جایگزین‌ها را عیناً وارد نکنید. خروجی موفق باید شامل `DAAP_PRODUCTION_APP_UPDATED` باشد. اگر اسکریپت به‌علت نبودن `backup.env`، نبودن کلید عمومی age، عدم سلامت سرویس فعلی، تفاوت اعتبارنامه‌ها یا نام volume متوقف شد، هیچ سرویس عملیاتی را جایگزین نکنید؛ ابتدا همان پیش‌نیاز را در خود سرور برطرف و دوباره بررسی کنید.
 
 **محدودهٔ این اسکریپت:** به‌روزرسانی برنامه و healthcheck داخلی کانتینر را انجام می‌دهد؛ DNS، گواهی HTTPS، ارسال واقعی پیامک/ایمیل، ورود کاربران و آزمون پذیرش مرورگر را فعال یا تأیید نمی‌کند. این موارد باید جداگانه پس از فراهم‌شدن دسترسی شبکه و credentialهای واقعی بررسی شوند.
