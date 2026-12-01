@@ -136,7 +136,7 @@ case "$email_provider" in
     [[ "$email_address" =~ ^[^[:space:]\<\>\@]+@[^[:space:]\<\>\@]+\.[^[:space:]\<\>\@]+$ ]] || fail "DAAP_EMAIL_FROM must contain a valid sender address"
     ;;
   *)
-    fail "DAAP_EMAIL_PROVIDER must be either resend or webhook"
+    fail "DAAP_EMAIL_PROVIDER must be disabled, resend or webhook"
     ;;
 esac
 
