@@ -118,6 +118,8 @@ email_provider="$(read_optional_env DAAP_EMAIL_PROVIDER)"
 email_provider="${email_provider:-disabled}"
 email_provider="${email_provider,,}"
 case "$email_provider" in
+  disabled)
+    ;;
   webhook)
     email_webhook_url="$(read_optional_env DAAP_EMAIL_WEBHOOK_URL)"
     email_webhook_token="$(read_optional_env DAAP_EMAIL_WEBHOOK_TOKEN)"
