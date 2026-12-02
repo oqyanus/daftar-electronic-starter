@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { createTransport } from 'nodemailer';
+import nodemailer from 'nodemailer';
 import { createAuthMiddleware } from 'better-auth/api';
 import { randomUUID } from 'node:crypto';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
@@ -49,7 +49,7 @@ async function deliverEmail(payload: { to: string; subject: string; text: string
   if (provider === 'gmail') {
     const config = getGmailSmtpConfig();
     if (!config) throw new Error('DAAP_EMAIL_GMAIL_SMTP_NOT_CONFIGURED');
-    const transport = createTransport({
+    const transport = nodemailer.createTransport({
       host: config.host,
       port: config.port,
       secure: config.secure,
