@@ -151,7 +151,7 @@ jobs:
             if (environment.DAAP_EMAIL_PROVIDER !== "disabled") {
               throw new Error("Phone-first production sample must keep email delivery explicitly disabled");
             }
-            for (const key of ["DAAP_EMAIL_PROVIDER", "DAAP_EMAIL_API_KEY", "DAAP_EMAIL_FROM", "DAAP_EMAIL_WEBHOOK_URL", "DAAP_EMAIL_WEBHOOK_TOKEN", "DAAP_ENVIRONMENT", "DAAP_ENABLE_TEST_AUTH", "DAAP_TEST_PHONE_NUMBERS"]) {
+            for (const key of ["DAAP_EMAIL_PROVIDER", "DAAP_EMAIL_API_KEY", "DAAP_EMAIL_FROM", "DAAP_GMAIL_ADDRESS", "DAAP_GMAIL_APP_PASSWORD", "DAAP_GMAIL_SMTP_PORT", "DAAP_EMAIL_WEBHOOK_URL", "DAAP_EMAIL_WEBHOOK_TOKEN", "DAAP_ENVIRONMENT", "DAAP_ENABLE_TEST_AUTH", "DAAP_TEST_PHONE_NUMBERS"]) {
               if (!(key in environment)) throw new Error(`Missing app environment variable: ${key}`);
             }
           });
