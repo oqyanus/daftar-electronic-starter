@@ -170,6 +170,14 @@ test('Resend email readiness requires an API key and a syntactically valid sende
   assert.equal(isValidEmailSender('no-reply@example.com\\r\\nBcc:evil@example.com'), false);
   assert.equal(isValidEmailSender('not-an-email'), false);
 
+  const whitespaceKey = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_EMAIL_PROVIDER: 'resend',
+    DAAP_EMAIL_API_KEY: 're test key',
+    DAAP_EMAIL_FROM: 'DAAP <no-reply@example.com>',
+  });
+  assert.equal(whitespaceKey.emailDeliveryConfigured, false);
+
   const missingKey = getCloudConfigStatus({
     ...productionEnv,
     DAAP_EMAIL_PROVIDER: 'resend',
