@@ -45,10 +45,10 @@ chmod 600 deploy/env.production
 
 ```dotenv
 DAAP_EMAIL_PROVIDER=gmail
-DAAP_GMAIL_ADDRESS=daap1@gmail.com
+DAAP_GMAIL_ADDRESS=daap1app@gmail.com
 DAAP_GMAIL_APP_PASSWORD=
 DAAP_GMAIL_SMTP_PORT=587
-DAAP_EMAIL_FROM=DAAP <daap1@gmail.com>
+DAAP_EMAIL_FROM=DAAP <daap1app@gmail.com>
 ```
 
 برای Gmail، ابتدا تأیید دومرحله‌ای حساب را فعال و یک App Password مخصوص برنامه ایجاد کنید؛ رمز اصلی ورود به Google را در این فایل وارد نکنید. App Password را بدون فاصله در فایل محرمانه قرار دهید، هرگز در Git یا پیام گفتگو ننویسید و در صورت افشا، همان App Password را از تنظیمات Google باطل کنید. DAAP فقط به `smtp.gmail.com` روی پورت 587 با STARTTLS یا پورت 465 با TLS وصل می‌شود؛ پورت‌های ناامن یا نامرتبط پذیرفته نمی‌شوند. Google استفاده از OAuth را امن‌تر می‌داند؛ App Password مسیر ساده‌تر این پیاده‌سازی است و باید فقط برای حساب اختصاصی و کم‌حجم استفاده شود.
