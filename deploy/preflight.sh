@@ -135,10 +135,25 @@ case "$email_provider" in
     if [[ "$email_from" =~ <([^\>]+)\>$ ]]; then email_address="${BASH_REMATCH[1]}"; fi
     [[ "$email_address" =~ ^[^[:space:]\<\>\@]+@[^[:space:]\<\>\@]+\.[^[:space:]\<\>\@]+$ ]] || fail "DAAP_EMAIL_FROM must contain a valid sender address"
     ;;
-  *)
-    fail "DAAP_EMAIL_PROVIDER must be disabled, resend or webhook"
+  gmail)
+    gmail_address="$(read_optional_env DAAP_GMAIL_ADDRESS)"
+    gmail_password="$(read_optional_env DAAP_GMAIL_APP_PASSWORD)"
+    gmail_password="${gmail_password//[[:space:]]/}"
+    gmail_port="$(read_optional_env DAAP_GMAIL_SMTP_PORT)"
+    gmail_port="${gmail_port:-587}"
+    email_from="$(read_optional_env DAAP_EMAIL_FROM)"
+    email_from="${email_from:-$gmail_address}"
+    email_address="$email_from"
+    if [[ "$email_from" =~ <([^\>]+)\>$ ]]; then email_address="${BASH_REMATCH[1]}"; fi
+    [[ "$gmail_address" =~ ^[^[:space:]@]+@gmail\.com$ ]] || fail "DAAP_GMAIL_ADDRESS must be a Gmail address"
+    [[ "${#gmail_password}" -eq 16 ]] || fail "DAAP_GMAIL_APP_PASSWORD must be a 16-character Google App Password"
+    [[ "$gmail_port" == "465" || "$gmail_port" == "587" ]] || fail "DAAP_GMAIL_SMTP_PORT must be 465 or 587"
+    [[ "${email_address,,}" == "${gmail_address,,}" ]] || fail "DAAP_EMAIL_FROM must match DAAP_GMAIL_ADDRESS"
     ;;
-esac
+  *)
+    fail "DAAP_EMAIL_PROVIDER must be disabled, resend, webhook or gmail"
+    ;;
+esacc
 
 for command_name in docker getent stat; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
