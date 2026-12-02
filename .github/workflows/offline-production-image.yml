@@ -43,6 +43,7 @@ jobs:
 
       - name: Package offline source and split Docker image
         run: |
+          docker save deploy-app:production-offline | gzip -1 > daap-production-image.tar.gz
           zip -qr daap-release-source.zip . \
             -x '.git/*' 'node_modules/*' '.next/*' 'tsconfig.tsbuildinfo' \
                'daap-production-image.tar.gz' 'daap-release-source.zip' \
