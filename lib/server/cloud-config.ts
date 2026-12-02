@@ -138,7 +138,7 @@ export function getCloudConfigStatus(env: CloudConfigEnvironment = process.env):
 
   const emailProvider = (env.DAAP_EMAIL_PROVIDER || 'disabled').trim().toLowerCase();
   const emailDeliveryConfigured = emailProvider === 'resend'
-    ? Boolean(env.DAAP_EMAIL_API_KEY?.trim() && !/\\s/.test(env.DAAP_EMAIL_API_KEY) && isValidEmailSender(env.DAAP_EMAIL_FROM))
+    ? Boolean(env.DAAP_EMAIL_API_KEY?.trim() && !/\s/.test(env.DAAP_EMAIL_API_KEY) && isValidEmailSender(env.DAAP_EMAIL_FROM))
     : emailProvider === 'webhook'
       ? Boolean(env.DAAP_EMAIL_WEBHOOK_TOKEN?.trim() && isSafeWebhookEndpoint(env.DAAP_EMAIL_WEBHOOK_URL, env))
       : emailProvider === 'gmail'
