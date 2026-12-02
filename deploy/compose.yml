@@ -23,6 +23,7 @@ services:
       - daap_private
 
   app:
+    image: ${DAAP_APP_IMAGE:-deploy-app:production-offline}
     build:
       context: ..
       dockerfile: Dockerfile
