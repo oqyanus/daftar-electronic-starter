@@ -153,7 +153,7 @@ case "$email_provider" in
   *)
     fail "DAAP_EMAIL_PROVIDER must be disabled, resend, webhook or gmail"
     ;;
-esacc
+esac
 
 for command_name in docker getent stat; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
