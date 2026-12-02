@@ -41,21 +41,70 @@ jobs:
       - name: Build production image
         run: docker build --pull --tag deploy-app:production-offline .
 
-      - name: Package image and matching source
+      - name: Package offline source and split Docker image
         run: |
-          docker save deploy-app:production-offline | gzip -1 > daap-production-image.tar.gz
           zip -qr daap-release-source.zip . \
             -x '.git/*' 'node_modules/*' '.next/*' 'tsconfig.tsbuildinfo' \
                'daap-production-image.tar.gz' 'daap-release-source.zip' \
                'deploy/env.production' 'deploy/env.staging' 'deploy/backup.env' \
                'backups/*' '*.dump.age'
+          split -b 40m -d -a 3 daap-production-image.tar.gz daap-image-part.
+          for suffix in 000 001 002 003 004 005; do
+            test -f "daap-image-part.$suffix" || : > "daap-image-part.$suffix"
+          done
 
-      - name: Upload offline deployment bundle
+      - name: Upload Docker image part 000
         uses: actions/upload-artifact@v4
         with:
-          name: daap-offline-deploy-${{ github.sha }}
-          path: |
-            daap-production-image.tar.gz
-            daap-release-source.zip
+          name: daap-image-part-000
+          path: daap-image-part.000
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Docker image part 001
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-image-part-001
+          path: daap-image-part.001
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Docker image part 002
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-image-part-002
+          path: daap-image-part.002
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Docker image part 003
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-image-part-003
+          path: daap-image-part.003
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Docker image part 004
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-image-part-004
+          path: daap-image-part.004
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Docker image part 005
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-image-part-005
+          path: daap-image-part.005
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload offline source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: daap-release-source
+          path: daap-release-source.zip
           if-no-files-found: error
           retention-days: 7
