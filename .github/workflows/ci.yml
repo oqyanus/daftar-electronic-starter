@@ -86,7 +86,7 @@ jobs:
           end = source.index(end_marker, start)
           compile(source[start:end], "update-production.sh embedded config guard", "exec")
           for required in (
-              "up -d --no-deps app",
+              "up -d --no-deps --no-build app",
               "daap_postgres",
               "BETTER_AUTH_SECRET differs from the live app",
               'email_provider == "disabled"',
