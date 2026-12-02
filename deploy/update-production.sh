@@ -62,6 +62,7 @@ volume_key="$(docker volume inspect --format '{{ index .Labels "com.docker.compo
 compose=(docker compose --project-name "$project" --project-directory "$RELEASE_ROOT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 "${compose[@]}" config --quiet || fail "the new production Compose configuration is invalid"
 compose_config="$("${compose[@]}" config --format json)"
+app_image="$(printf '%s' "$compose_config" | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["app"]["image"])')"
 expected_db_values="$(printf '%s' "$compose_config" | python3 -c '
 import json, sys
 config = json.load(sys.stdin)
@@ -184,15 +185,26 @@ cleanup() {
 }
 trap cleanup EXIT
 
-printf 'DAAP: building the new app image while the current app remains online.\n'
-"${compose[@]}" build app
+case "${DAAP_SKIP_IMAGE_BUILD:-0}" in
+  1)
+    docker image inspect "$app_image" >/dev/null 2>&1 || fail "preloaded production image is missing: $app_image; load the GitHub offline image before running the updater"
+    printf 'DAAP: using the preloaded offline app image %s.\n' "$app_image"
+    ;;
+  0)
+    printf 'DAAP: building the new app image while the current app remains online.\n'
+    "${compose[@]}" build app
+    ;;
+  *)
+    fail "DAAP_SKIP_IMAGE_BUILD must be 0 or 1"
+    ;;
+esac
 
 printf 'DAAP: creating an encrypted PostgreSQL backup before replacing the app.\n'
 COMPOSE_PROJECT_NAME="$project" DAAP_ENV_FILE="$ENV_FILE" DAAP_BACKUP_CONFIG="$BACKUP_CONFIG" bash "$BACKUP_SCRIPT"
 
 printf 'DAAP: replacing only the app service; PostgreSQL and Caddy will not be recreated.\n'
 deployment_started=1
-"${compose[@]}" up -d --no-deps app
+"${compose[@]}" up -d --no-deps --no-build app
 
 if ! wait_for_app_health "${compose[@]}"; then
   fail "the new app did not become healthy; automatic rollback will run"
