@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   getCloudConfigStatus,
+  getGmailSmtpConfig,
   isSafeWebhookEndpoint,
   isStagingTestAuthEnabled,
   isStagingTestPhoneAllowed,
@@ -169,6 +170,14 @@ test('Resend email readiness requires an API key and a syntactically valid sende
   assert.equal(isValidEmailSender('no-reply@example.com\\r\\nBcc:evil@example.com'), false);
   assert.equal(isValidEmailSender('not-an-email'), false);
 
+  const whitespaceKey = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_EMAIL_PROVIDER: 'resend',
+    DAAP_EMAIL_API_KEY: 're test key',
+    DAAP_EMAIL_FROM: 'DAAP <no-reply@example.com>',
+  });
+  assert.equal(whitespaceKey.emailDeliveryConfigured, false);
+
   const missingKey = getCloudConfigStatus({
     ...productionEnv,
     DAAP_EMAIL_PROVIDER: 'resend',
@@ -176,6 +185,53 @@ test('Resend email readiness requires an API key and a syntactically valid sende
     DAAP_EMAIL_FROM: 'no-reply@example.com',
   });
   assert.equal(missingKey.emailDeliveryConfigured, false);
+});
+
+test('Gmail SMTP readiness requires an aligned Gmail sender, TLS port, and 16-character App Password', () => {
+  const gmail = getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_EMAIL_PROVIDER: 'gmail',
+    DAAP_GMAIL_ADDRESS: 'daap1@gmail.com',
+    DAAP_GMAIL_APP_PASSWORD: 'abcdefghijklmnop',
+    DAAP_GMAIL_SMTP_PORT: '587',
+    DAAP_EMAIL_FROM: 'DAAP <daap1@gmail.com>',
+    DAAP_EMAIL_API_KEY: '',
+    DAAP_EMAIL_WEBHOOK_URL: '',
+    DAAP_EMAIL_WEBHOOK_TOKEN: '',
+  });
+  assert.equal(gmail.emailDeliveryConfigured, true);
+  assert.equal(gmail.messagingReady, true);
+
+  const config = getGmailSmtpConfig({
+    DAAP_GMAIL_ADDRESS: 'daap1@gmail.com',
+    DAAP_GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+    DAAP_GMAIL_SMTP_PORT: '465',
+    DAAP_EMAIL_FROM: 'DAAP <daap1@gmail.com>',
+  });
+  assert.equal(config.host, 'smtp.gmail.com');
+  assert.equal(config.port, 465);
+  assert.equal(config.secure, true);
+  assert.equal(config.password, 'abcdefghijklmnop');
+
+  assert.equal(getGmailSmtpConfig({
+    DAAP_GMAIL_ADDRESS: 'daap1@gmail.com',
+    DAAP_GMAIL_APP_PASSWORD: 'abcdefghijklmnop',
+    DAAP_GMAIL_SMTP_PORT: '25',
+  }), null);
+
+  assert.equal(getGmailSmtpConfig({
+    DAAP_GMAIL_ADDRESS: 'daap1@gmail.com',
+    DAAP_GMAIL_APP_PASSWORD: 'abcdefghijklmnop',
+    DAAP_GMAIL_SMTP_PORT: '587',
+    DAAP_EMAIL_FROM: 'other@gmail.com',
+  }), null);
+
+  assert.equal(getCloudConfigStatus({
+    ...productionEnv,
+    DAAP_EMAIL_PROVIDER: 'gmail',
+    DAAP_GMAIL_ADDRESS: 'daap1@gmail.com',
+    DAAP_GMAIL_APP_PASSWORD: '',
+  }).emailDeliveryConfigured, false);
 });
 
 test('fixed OTP/password mode requires an isolated staging database and allowlisted test numbers', () => {

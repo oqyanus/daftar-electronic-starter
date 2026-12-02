@@ -61,6 +61,42 @@ export function isValidEmailSender(value: string | undefined): boolean {
   return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(address);
 }
 
+export type GmailSmtpConfig = Readonly<{
+  host: 'smtp.gmail.com';
+  port: 465 | 587;
+  secure: boolean;
+  user: string;
+  password: string;
+  from: string;
+}>;
+
+/**
+ * Uses a dedicated Gmail account and its 16-character App Password.
+ * Only Google's SMTP host and TLS ports are accepted.
+ */
+export function getGmailSmtpConfig(env: CloudConfigEnvironment = process.env): GmailSmtpConfig | null {
+  const user = (env.DAAP_GMAIL_ADDRESS || '').trim().toLowerCase();
+  const password = (env.DAAP_GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
+  const from = (env.DAAP_EMAIL_FROM || user).trim();
+  const port = Number((env.DAAP_GMAIL_SMTP_PORT || '587').trim());
+  const match = from.match(/<([^<>]+)>$/);
+  const fromAddress = (match ? match[1] : from).trim().toLowerCase();
+
+  if (!/^[^\s@]+@gmail\.com$/.test(user)) return null;
+  if (password.length !== 16) return null;
+  if (port !== 465 && port !== 587) return null;
+  if (!isValidEmailSender(from) || fromAddress !== user) return null;
+
+  return {
+    host: 'smtp.gmail.com',
+    port,
+    secure: port === 465,
+    user,
+    password,
+    from,
+  };
+}
+
 /** Webhook bearer tokens are sent only to HTTPS endpoints; HTTP loopback is dev-only. */
 export function isSafeWebhookEndpoint(value: string | undefined, env: CloudConfigEnvironment = process.env): boolean {
   if (!value?.trim()) return false;
@@ -105,7 +141,9 @@ export function getCloudConfigStatus(env: CloudConfigEnvironment = process.env):
     ? Boolean(env.DAAP_EMAIL_API_KEY?.trim() && !/\s/.test(env.DAAP_EMAIL_API_KEY) && isValidEmailSender(env.DAAP_EMAIL_FROM))
     : emailProvider === 'webhook'
       ? Boolean(env.DAAP_EMAIL_WEBHOOK_TOKEN?.trim() && isSafeWebhookEndpoint(env.DAAP_EMAIL_WEBHOOK_URL, env))
-      : false;
+      : emailProvider === 'gmail'
+        ? Boolean(getGmailSmtpConfig(env))
+        : false;
 
   const smsProvider = (env.DAAP_SMS_PROVIDER || 'webhook').trim().toLowerCase();
   const smsDeliveryConfigured = smsProvider === 'kavenegar'

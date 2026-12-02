@@ -41,7 +41,19 @@ chmod 600 deploy/env.production
 
 برای ارسال مستقیم رمز یک‌بارمصرف از کاوه‌نگار، مقدار `DAAP_SMS_PROVIDER=kavenegar` و کلید محرمانه `DAAP_SMS_API_KEY` را تنظیم کنید. مقدار `DAAP_SMS_TEMPLATE` باید نام قالب تأییدشدهٔ VerifyLookup در کاوه‌نگار باشد و متن قالب باید جایگاه `%token` را داشته باشد. فایل Compose این متغیرها را به کانتینر برنامه منتقل می‌کند. حالت جایگزین `DAAP_SMS_PROVIDER=webhook` است که به نشانی HTTPS و token مربوط به `DAAP_SMS_WEBHOOK_URL` و `DAAP_SMS_WEBHOOK_TOKEN` نیاز دارد.
 
-برای استفاده از ثبت‌نام ایمیلی، باید provider ایمیل را روی `resend` یا `webhook` تنظیم و credentialهای معتبر آن را فقط در فایل محرمانهٔ VPS نگهداری کنید. برای مسیر تلفنی با OTP کاوه‌نگار و ساخت مدیر با شماره تأییدشده، سرویس ایمیل لازم نیست؛ در این حالت `DAAP_EMAIL_PROVIDER=disabled` را استفاده کنید.
+برای استفاده از ثبت‌نام ایمیلی و بازیابی رمز، می‌توانید provider را روی `gmail`، `resend` یا `webhook` بگذارید. برای استفاده کم‌حجم از یک حساب اختصاصی Gmail، مقدارهای زیر را فقط در فایل محرمانهٔ `deploy/env.production` روی VPS تنظیم کنید:
+
+```dotenv
+DAAP_EMAIL_PROVIDER=gmail
+DAAP_GMAIL_ADDRESS=daap1@gmail.com
+DAAP_GMAIL_APP_PASSWORD=
+DAAP_GMAIL_SMTP_PORT=587
+DAAP_EMAIL_FROM=DAAP <daap1@gmail.com>
+```
+
+برای Gmail، ابتدا تأیید دومرحله‌ای حساب را فعال و یک App Password مخصوص برنامه ایجاد کنید؛ رمز اصلی ورود به Google را در این فایل وارد نکنید. App Password را بدون فاصله در فایل محرمانه قرار دهید، هرگز در Git یا پیام گفتگو ننویسید و در صورت افشا، همان App Password را از تنظیمات Google باطل کنید. DAAP فقط به `smtp.gmail.com` روی پورت 587 با STARTTLS یا پورت 465 با TLS وصل می‌شود؛ پورت‌های ناامن یا نامرتبط پذیرفته نمی‌شوند. Google استفاده از OAuth را امن‌تر می‌داند؛ App Password مسیر ساده‌تر این پیاده‌سازی است و باید فقط برای حساب اختصاصی و کم‌حجم استفاده شود.
+
+اگر ایمیل لازم نیست، `DAAP_EMAIL_PROVIDER=disabled` باقی بماند.
 
 برای ساخت دو مقدار تصادفی و URL-safe، روی VPS دستور زیر را دو بار جداگانه اجرا کنید و خروجی‌ها را در `POSTGRES_PASSWORD` و `BETTER_AUTH_SECRET` قرار دهید:
 

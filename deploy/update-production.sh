@@ -94,6 +94,21 @@ elif email_provider == "resend":
 elif email_provider == "webhook":
     if not str(env.get("DAAP_EMAIL_WEBHOOK_URL", "")).startswith("https://") or not str(env.get("DAAP_EMAIL_WEBHOOK_TOKEN", "")).strip():
         raise SystemExit("secure email webhook URL/token are missing")
+elif email_provider == "gmail":
+    gmail_address = str(env.get("DAAP_GMAIL_ADDRESS", "")).strip().lower()
+    gmail_password = "".join(str(env.get("DAAP_GMAIL_APP_PASSWORD", "")).split())
+    gmail_port = str(env.get("DAAP_GMAIL_SMTP_PORT", "587")).strip()
+    email_from = str(env.get("DAAP_EMAIL_FROM", "")).strip() or gmail_address
+    if "<" in email_from and ">" in email_from:
+        email_from = email_from.rsplit("<", 1)[1].split(">", 1)[0].strip()
+    if not gmail_address.endswith("@gmail.com") or "@" not in gmail_address or any(ch.isspace() for ch in gmail_address):
+        raise SystemExit("DAAP_GMAIL_ADDRESS must be a Gmail address")
+    if len(gmail_password) != 16:
+        raise SystemExit("DAAP_GMAIL_APP_PASSWORD must be a 16-character Google App Password")
+    if gmail_port not in ("465", "587"):
+        raise SystemExit("DAAP_GMAIL_SMTP_PORT must be 465 or 587")
+    if email_from.lower() != gmail_address:
+        raise SystemExit("DAAP_EMAIL_FROM must match DAAP_GMAIL_ADDRESS")
 else:
     raise SystemExit("unsupported production email provider")
 db_env = db.get("environment") or {}

@@ -1,11 +1,12 @@
 import { betterAuth } from 'better-auth';
+import nodemailer from 'nodemailer';
 import { createAuthMiddleware } from 'better-auth/api';
 import { randomUUID } from 'node:crypto';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { admin, phoneNumber } from 'better-auth/plugins';
 import { getDb, isDatabaseConfigured } from './db';
 import { auditLogs, authSchema } from './schema';
-import { getCloudConfigStatus, isSafeWebhookEndpoint, isStagingTestPhoneAllowed, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
+import { getCloudConfigStatus, getGmailSmtpConfig, isSafeWebhookEndpoint, isStagingTestPhoneAllowed, resolveAuthBaseUrl, resolveTrustedOrigins } from './cloud-config';
 import { sendKavenegarOtp } from './kavenegar';
 
 function requiredSecret(): string {
@@ -45,6 +46,27 @@ async function deliverWebhook(
 
 async function deliverEmail(payload: { to: string; subject: string; text: string }): Promise<void> {
   const provider = (process.env.DAAP_EMAIL_PROVIDER || 'disabled').trim().toLowerCase();
+  if (provider === 'gmail') {
+    const config = getGmailSmtpConfig();
+    if (!config) throw new Error('DAAP_EMAIL_GMAIL_SMTP_NOT_CONFIGURED');
+    const transport = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      requireTLS: config.port === 587,
+      auth: { user: config.user, pass: config.password },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+      tls: { minVersion: 'TLSv1.2' },
+    });
+    try {
+      await transport.sendMail({ from: config.from, to: payload.to, subject: payload.subject, text: payload.text });
+    } finally {
+      transport.close();
+    }
+    return;
+  }
   if (provider === 'resend') {
     const apiKey = process.env.DAAP_EMAIL_API_KEY?.trim() || '';
     const from = process.env.DAAP_EMAIL_FROM?.trim() || '';
