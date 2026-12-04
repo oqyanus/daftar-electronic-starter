@@ -248,7 +248,7 @@ sudo env DAAP_BACKUP_AGE_IDENTITY=/secure/path/daap-backup-identity.txt DAAP_RES
 اسکریپت `deploy/backup.sh` فقط dump منطقی PostgreSQL را می‌گیرد. برای یک نسخه پشتیبان جامع از محیط عملیاتی از `deploy/backup-all.sh` استفاده کنید. این اسکریپت موارد زیر را در یک پوشه مستقل جمع‌آوری می‌کند و پیش از ذخیره/انتقال با کلید عمومی age رمزنگاری می‌کند:
 
 - تمام فایل‌های `/opt/daap`، شامل فایل‌های مخفی، source، فایل‌های تنظیمات و اسرار محلی (بنابراین فقط خروجی رمز‌شده را نگه دارید).
-- dump سازگار PostgreSQL با `pg_dump`؛ volume زنده پایگاه داده مستقیماً tar نمی‌شود.
+- dump سازگار پایگاه داده برنامه با `pg_dump` به‌همراه نقش‌ها و تنظیمات سراسری PostgreSQL با `pg_dumpall --globals-only`؛ volume زنده پایگاه داده مستقیماً tar نمی‌شود.
 - volumeهای `/data` و `/config` مربوط به Caddy برای داده و گواهی TLS.
 - image دقیق فعلی برنامه، PostgreSQL و Caddy برای بازیابی در حالت نبود دسترسی به registry.
 - فایل تنظیمات rclone در صورت وجود؛ این فایل نیز فقط در قالب رمز‌شده پشتیبان گرفته می‌شود.
