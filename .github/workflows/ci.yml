@@ -68,7 +68,7 @@ jobs:
 
       - name: Validate encrypted backup scripts
         run: |
-          bash -n deploy/preflight.sh deploy/backup.sh deploy/restore.sh
+          bash -n deploy/preflight.sh deploy/backup.sh deploy/backup-all.sh deploy/restore.sh
           bash -n deploy/install-docker-ubuntu.sh deploy/init-staging-env.sh
           bash -n deploy/update-production.sh deploy/enable-production-https.sh
           node --check scripts/promote-admin.mjs
