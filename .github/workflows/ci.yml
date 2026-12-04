@@ -86,6 +86,9 @@ jobs:
           end = source.index(end_marker, start)
           compile(source[start:end], "update-production.sh embedded config guard", "exec")
           for required in (
+              'COMPOSE_OVERRIDE="${DAAP_COMPOSE_OVERRIDE:-$PRODUCTION_ROOT/deploy/compose.daap-production-image.yml}"',
+              "preserving the live production Compose override",
+              'rollback_compose+=(-f "$COMPOSE_OVERRIDE")',
               "up -d --no-deps --no-build app",
               "daap_postgres",
               "BETTER_AUTH_SECRET differs from the live app",
