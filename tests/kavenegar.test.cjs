@@ -86,6 +86,26 @@ test('does not accept an unapproved-style template name or expose provider respo
   );
 });
 
+test('reports the HTTP status without exposing the provider response body', async () => {
+  await assert.rejects(
+    () => sendKavenegarOtp({
+      apiKey: 'test-api-key-123456',
+      receptor: '09121234567',
+      token: '493821',
+      template: 'daaplogin',
+    }, async () => ({
+      ok: false,
+      status: 429,
+      json: async () => ({ return: { status: 429, message: 'private provider response' } }),
+    })),
+    (error) => {
+      assert.equal(error.message, 'DAAP_SMS_KAVENEGAR_HTTP_FAILED_429');
+      assert.equal(error.message.includes('private provider response'), false);
+      return true;
+    },
+  );
+});
+
 test('fails closed when Kavenegar cannot be reached or returns invalid JSON', async () => {
   await assert.rejects(
     () => sendKavenegarOtp({
