@@ -13,7 +13,7 @@ fail() {
 }
 
 [[ "$EUID" -eq 0 ]] || fail "run this script as root"
-for command_name in docker age tar gzip sha256sum du df python3 date mkdir chmod head rm awk stat sync find basename; do
+for command_name in docker age tar gzip sha256sum du df python3 date mkdir chmod head rm awk stat sync find basename wc hostname; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command is missing: $command_name"
 done
 
@@ -146,6 +146,12 @@ TMP_FILES+=("$tmp")
 docker exec "$DB_CONTAINER" sh -c 'pg_dump --format=custom --no-owner --no-acl --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' | age --encrypt --recipient "$DAAP_BACKUP_AGE_RECIPIENT" > "$tmp"
 write_age_header_check "$tmp"
 mv -- "$tmp" "$OUT_DIR/daap-postgres.dump.age"
+
+tmp="$OUT_DIR/.postgres-globals.sql.age.tmp"
+TMP_FILES+=("$tmp")
+docker exec "$DB_CONTAINER" sh -c 'pg_dumpall --globals-only --username="$POSTGRES_USER"' | age --encrypt --recipient "$DAAP_BACKUP_AGE_RECIPIENT" > "$tmp"
+write_age_header_check "$tmp"
+mv -- "$tmp" "$OUT_DIR/daap-postgres-globals.sql.age"
 
 printf '3/5 Backing up Caddy certificate/data and config volumes...\n'
 for mount_line in "${CADDY_MOUNTS[@]}"; do
