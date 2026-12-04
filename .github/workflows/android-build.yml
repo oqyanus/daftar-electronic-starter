@@ -2,6 +2,8 @@ name: Android debug build
 
 on:
   pull_request:
+    branches:
+      - main
     paths:
       - "native/android-app/**"
       - "native/android/**"
@@ -22,6 +24,10 @@ on:
         required: false
         type: string
         default: "https://app.daap1.com/"
+
+concurrency:
+  group: daap-android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
