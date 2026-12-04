@@ -1,10 +1,11 @@
 'use client';
 
 import { ChangeEvent, ClipboardEvent as ReactClipboardEvent, type CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   BookOpen, Cloud, CloudOff, FilePlus2, FolderOpen, Laptop, Plus, Search, Smartphone, Tablet,
   Trash2, Printer, FileText, Edit3, RotateCcw,
-  Eraser, PenLine, Undo2, Redo2, ShieldCheck, X, FileDown, BookMarked, ImagePlus, CalendarDays, Calculator as CalculatorIcon, FileUp,
+  Eraser, PenLine, Undo2, Redo2, ShieldCheck, UserRound, X, FileDown, BookMarked, ImagePlus, CalendarDays, Calculator as CalculatorIcon, FileUp,
   Archive, FolderUp, AppWindow, Palette, LogOut, Sparkles, LockKeyhole,
 } from 'lucide-react';
 import {
@@ -1237,6 +1238,8 @@ export default function NotebookApp() {
         <input ref={wordInput} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={importWord}/>
         <button className="tool-button restore-button" onClick={() => importInput.current?.click()} title="بازیابی دفترها از فایل پشتیبان JSON"><FolderUp size={18}/> بازیابی پشتیبان</button>
         <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={importBackup}/>
+        <Link href="/account" className="tool-button account-access-button" title="ورود و مدیریت حساب ابری"><UserRound size={16}/> حساب ابری</Link>
+        <Link href="/admin" className="tool-button admin-access-button" title="ورود به مرکز مدیریت؛ دسترسی مدیر لازم است"><ShieldCheck size={16}/> مدیریت</Link>
         <button className="tool-button logout-button" onClick={() => window.dispatchEvent(new Event('daftar:logout'))} title="خروج از حساب محلی"><LogOut size={16}/> خروج</button>
       </div>
     </header>

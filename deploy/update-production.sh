@@ -8,6 +8,9 @@ ENV_FILE="${DAAP_ENV_FILE:-$PRODUCTION_ROOT/deploy/env.production}"
 BACKUP_CONFIG="${DAAP_BACKUP_CONFIG:-$PRODUCTION_ROOT/deploy/backup.env}"
 BACKUP_SCRIPT="$PRODUCTION_ROOT/deploy/backup.sh"
 COMPOSE_FILE="$RELEASE_ROOT/deploy/compose.yml"
+# Preserve the live VPS-specific image override when updating from a clean release.
+# It is intentionally stored with production secrets/config, not in the Git release.
+COMPOSE_OVERRIDE="${DAAP_COMPOSE_OVERRIDE:-$PRODUCTION_ROOT/deploy/compose.daap-production-image.yml}"
 DB_CONTAINER="${DAAP_DB_CONTAINER:-deploy-db-1}"
 
 fail() {
@@ -60,6 +63,11 @@ volume_key="$(docker volume inspect --format '{{ index .Labels "com.docker.compo
 [[ "$volume_project" == "$project" && "$volume_key" == "daap_postgres" ]] || fail "database volume labels do not match the live project; refusing to risk user data"
 
 compose=(docker compose --project-name "$project" --project-directory "$RELEASE_ROOT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+if [[ -e "$COMPOSE_OVERRIDE" || -L "$COMPOSE_OVERRIDE" ]]; then
+  [[ -f "$COMPOSE_OVERRIDE" && ! -L "$COMPOSE_OVERRIDE" ]] || fail "production Compose override must be a regular non-symlink file: $COMPOSE_OVERRIDE"
+  compose+=(-f "$COMPOSE_OVERRIDE")
+  printf 'DAAP: preserving the live production Compose override %s.\n' "$COMPOSE_OVERRIDE"
+fi
 "${compose[@]}" config --quiet || fail "the new production Compose configuration is invalid"
 compose_config="$("${compose[@]}" config --format json)"
 app_image="$(printf '%s' "$compose_config" | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["app"]["image"])')"
@@ -155,7 +163,11 @@ services:
     image: $rollback_tag
     pull_policy: never
 YAML
-rollback_compose=(docker compose --project-name "$project" --project-directory "$RELEASE_ROOT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" -f "$rollback_override")
+rollback_compose=(docker compose --project-name "$project" --project-directory "$RELEASE_ROOT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+if [[ -f "$COMPOSE_OVERRIDE" && ! -L "$COMPOSE_OVERRIDE" ]]; then
+  rollback_compose+=(-f "$COMPOSE_OVERRIDE")
+fi
+rollback_compose+=(-f "$rollback_override")
 
 deployment_started=0
 deployment_succeeded=0

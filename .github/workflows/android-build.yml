@@ -2,6 +2,8 @@ name: Android debug build
 
 on:
   pull_request:
+    branches:
+      - main
     paths:
       - "native/android-app/**"
       - "native/android/**"
@@ -21,7 +23,11 @@ on:
         description: "Public HTTPS URL of the deployed DAAP web application"
         required: false
         type: string
-        default: "https://daap.invalid/"
+        default: "https://app.daap1.com/"
+
+concurrency:
+  group: daap-android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -51,7 +57,7 @@ jobs:
 
       - name: Validate app URL
         env:
-          DAAP_START_URL: ${{ inputs.daap_start_url || 'https://daap.invalid/' }}
+          DAAP_START_URL: ${{ inputs.daap_start_url || 'https://app.daap1.com/' }}
         run: |
           python - <<'PY'
           import os
@@ -67,7 +73,7 @@ jobs:
       - name: Assemble debug APK
         working-directory: native/android-app
         env:
-          DAAP_START_URL: ${{ inputs.daap_start_url || 'https://daap.invalid/' }}
+          DAAP_START_URL: ${{ inputs.daap_start_url || 'https://app.daap1.com/' }}
         run: gradle --no-daemon --stacktrace :app:assembleDebug -PdaapStartUrl="$DAAP_START_URL"
 
       - name: Upload debug APK
