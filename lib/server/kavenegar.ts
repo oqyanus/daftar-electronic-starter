@@ -63,7 +63,11 @@ export async function sendKavenegarOtp(
     throw new Error('DAAP_SMS_KAVENEGAR_UNREACHABLE');
   }
 
-  if (!response.ok) throw new Error('DAAP_SMS_KAVENEGAR_HTTP_FAILED');
+  if (!response.ok) {
+    // Preserve the HTTP status for diagnosis without logging provider response bodies.
+    const status = Number.isInteger(response.status) ? response.status : 0;
+    throw new Error(`DAAP_SMS_KAVENEGAR_HTTP_FAILED_${status}`);
+  }
 
   let payload: unknown;
   try {
