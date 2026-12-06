@@ -1,0 +1,128 @@
+const CACHE_PREFIX = 'daftar-';
+const CACHE_NAME = 'daftar-shell-v25';
+const APP_ROOT = '/';
+const OFFLINE_FALLBACK = '/offline.html';
+
+async function cacheHtmlAssets(htmlResponse, cache) {
+  try {
+    const html = await htmlResponse.clone().text();
+    const urls = new Set();
+    const attributePattern = /(?:src|href)=["']([^"']+)["']/gi;
+    let match;
+
+    while ((match = attributePattern.exec(html)) !== null) {
+      try {
+        const assetUrl = new URL(match[1], self.location.origin);
+        if (assetUrl.origin === self.location.origin && assetUrl.pathname.startsWith('/_next/static/')) {
+          urls.add(assetUrl.href);
+        }
+      } catch {
+        // Ignore malformed or unsupported asset URLs.
+      }
+    }
+
+    await Promise.allSettled([...urls].map(async (assetUrl) => {
+      const response = await fetch(assetUrl, { credentials: 'same-origin' });
+      if (response.ok && response.type === 'basic') {
+        await cache.put(assetUrl, response.clone());
+      }
+    }));
+  } catch (error) {
+    console.warn('[DAAP SW] Could not precache page assets:', error);
+  }
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+
+    // Always keep a simple offline fallback, even if the app page is unavailable.
+    await cache.add(OFFLINE_FALLBACK);
+    // Keep the approved brand mark available on the offline fallback screen.
+    await cache.add("/daap-logo.png").catch(() => undefined);
+    // Keep the DOCX unzip engine available for offline imports after first install.
+    await cache.add('/vendor/jszip.min.js');
+
+    // Cache the app document and its Next.js build assets on first online install.
+    try {
+      const response = await fetch(APP_ROOT, { cache: 'reload', credentials: 'same-origin' });
+      if (response.ok && response.type === 'basic') {
+        await cache.put(APP_ROOT, response.clone());
+        await cacheHtmlAssets(response, cache);
+      }
+    } catch (error) {
+      console.warn('[DAAP SW] App shell will be cached after the first successful visit:', error);
+    }
+
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+      .map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Do not cache Next.js development/HMR or server-component transport requests.
+  if (url.pathname.includes('/_next/webpack-hmr') || url.searchParams.has('_rsc')) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(request);
+        if (response.ok && response.type === 'basic') {
+          await cache.put(APP_ROOT, response.clone());
+          if (url.pathname !== APP_ROOT) await cache.put(request, response.clone());
+          await cacheHtmlAssets(response, cache);
+        }
+        return response;
+      } catch {
+        return (await cache.match(request))
+          || (await cache.match(APP_ROOT))
+          || (await cache.match(OFFLINE_FALLBACK));
+      }
+    })());
+    return;
+  }
+
+  // Cache same-origin app assets after a successful response. Hashed Next.js
+  // build assets are immutable for this build and can be served cache-first.
+  const isBuildAsset = url.pathname.startsWith('/_next/static/');
+  const isAppAsset = isBuildAsset
+    || url.pathname === '/manifest.webmanifest'
+    || url.pathname === '/icon.svg'
+    || url.pathname === '/daap-logo.png'
+    || url.pathname === '/icon-192.png'
+    || url.pathname === '/icon-512.png'
+    || url.pathname === '/apple-touch-icon.png'
+    || url.pathname === '/sw.js'
+    || url.pathname === '/vendor/jszip.min.js'
+    || url.pathname === OFFLINE_FALLBACK;
+
+  if (isAppAsset) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+
+      const response = await fetch(request);
+      if (response.ok && response.type === 'basic') {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    })());
+  }
+});

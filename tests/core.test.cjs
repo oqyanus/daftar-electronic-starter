@@ -1,0 +1,229 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { evaluateExpression, findCalculationInText, formatCalculationResult } = require('../.test-build/calculator.js');
+const { formatCalendarDate } = require('../.test-build/dates.js');
+const { composeInlineContent, imageToken, plainTextFromInlineContent, splitInlineContent } = require('../.test-build/inline-content.js');
+const { NOTEBOOK_PAGE_STYLES, isNotebookPageStyle } = require('../.test-build/page-styles.js');
+const { getUserPreferences, saveUserPreferences } = require('../.test-build/preferences.js');
+const { createInkRecognitionRequest, validateNativeInkResult } = require('../.test-build/ink-recognition.js');
+
+test('calculator respects precedence and Persian digits', () => {
+  assert.equal(evaluateExpression('۱۲۵ + ۷۵ × ۳'), 350);
+  assert.equal(evaluateExpression('(۱۲۵ + ۷۵) × ۳'), 600);
+  assert.equal(evaluateExpression('2^3^2'), 512);
+  assert.equal(evaluateExpression('10 / 0'), null);
+  assert.equal(formatCalculationResult(350), '۳۵۰');
+});
+
+test('last calculation in a note can be detected without changing its source text', () => {
+  const detected = findCalculationInText('هزینه\n۱۲۵ + ۷۵ × ۳ =');
+  assert.deepEqual(detected, { expression: '۱۲۵ + ۷۵ × ۳', result: 350 });
+});
+
+test('calendar formatter returns a selected-calendar date', () => {
+  for (const calendar of ['persian', 'gregorian', 'islamic']) {
+    const formatted = formatCalendarDate('2026-11-21', calendar);
+    assert.ok(formatted.length > 3);
+    assert.notEqual(formatted, '—');
+  }
+});
+
+test('inline image tokens round-trip and remain separate from text', () => {
+  const image = { id: 'img1', name: 'sample.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==', widthPercent: 50 };
+  const raw = `قبل ${imageToken(image.id)} بعد`;
+  const parts = splitInlineContent(raw, [image]);
+  assert.equal(parts.length, 3);
+  assert.equal(composeInlineContent(parts), raw);
+  assert.equal(plainTextFromInlineContent(raw), 'قبل بعد');
+});
+
+
+test('notebook paper styles include English two-line and three-line templates', () => {
+  const ids = NOTEBOOK_PAGE_STYLES.map((style) => style.id);
+  assert.ok(ids.includes('english-two-line'));
+  assert.ok(ids.includes('english-three-line'));
+  assert.equal(isNotebookPageStyle('ruled'), true);
+  assert.equal(isNotebookPageStyle('english-two-line'), true);
+  assert.equal(isNotebookPageStyle('english-three-line'), true);
+  assert.equal(isNotebookPageStyle('not-a-style'), false);
+});
+
+
+test('screen paper color preference is validated and remains independent', () => {
+  const values = new Map();
+  global.window = {
+    localStorage: {
+      getItem: (key) => values.has(key) ? values.get(key) : null,
+      setItem: (key, value) => values.set(key, value),
+    },
+  };
+  try {
+    const storageKey = 'daftar-electronic-user-preferences';
+    values.set(storageKey, JSON.stringify({ calendar: 'persian', paperColor: '#f0f7ff', homeTheme: 'mint', savedAt: '2026-11-21T00:00:00.000Z' }));
+    assert.equal(getUserPreferences().paperColor, '#f0f7ff');
+    assert.equal(getUserPreferences().homeTheme, 'mint');
+
+    saveUserPreferences({ calendar: 'persian', paperColor: '#f0faf4', homeTheme: 'mint', savedAt: '2026-11-21T00:01:00.000Z' });
+    assert.equal(getUserPreferences().paperColor, '#f0faf4');
+    assert.equal(getUserPreferences().homeTheme, 'mint');
+
+    values.set(storageKey, JSON.stringify({ calendar: 'persian', paperColor: 'not-a-color', savedAt: '2026-11-21T00:00:00.000Z' }));
+    assert.equal(getUserPreferences().paperColor, '#fffefa');
+  } finally {
+    delete global.window;
+  }
+});
+
+
+test('English handwriting guides use 12.7mm baseline spacing and the bookshelf displays two covered notebooks per row', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../app/globals.css'), 'utf8');
+  const twoLineRules = [...css.matchAll(/\.paper-a4\[data-page-style="english-two-line"\] \{([\s\S]*?)\n\}/g)];
+  const threeLineRules = [...css.matchAll(/\.paper-a4\[data-page-style="english-three-line"\] \{([\s\S]*?)\n\}/g)];
+  const twoLine = twoLineRules.at(-1);
+  const threeLine = threeLineRules.at(-1);
+  assert.ok(twoLine && twoLine[1].includes('transparent 1px 48px') && twoLine[1].includes('background-size: 100% 64px'));
+  assert.ok(threeLine && threeLine[1].includes('transparent 1px 24px') && threeLine[1].includes('transparent 25px 48px'));
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  assert.match(css, /\.library-home \.book-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 14px 12px; \}/);
+  assert.match(css, /\.shell\.preview-desktop \.workspace\.library-home \{\s*grid-template-columns: minmax\(390px, 470px\) minmax\(0, 1fr\);/s);
+  assert.match(css, /\.notebook-cover \{[\s\S]*?aspect-ratio: \.76 \/ 1;/);
+  assert.match(app, /<span className=\"notebook-cover\">[\s\S]*?notebook-cover-center/);
+  assert.match(css, /\.shell\.preview-mobile \.workspace\.library-home \.editor \{ display: none; \}/);
+  assert.match(css, /\.library-home \.editor-empty \{[\s\S]*?min-height: 560px;/);
+  assert.match(css, /@media print\s*\{\s*\.paper-a4\s*\{\s*background-color: #ffffff !important/s);
+});
+
+test('persistent storage explanation states when, why, and its limits in plain Persian', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  assert.match(app, /پس از ساخت اولین دفتر \(یا همین حالا، اگر قبلاً دفتر ساخته‌ای\)/);
+  assert.match(app, /هنگام کمبود فضای دستگاه/);
+  assert.match(app, /درخواست نگهداری/);
+  assert.match(app, /این کار جای پشتیبان‌گیری را نمی‌گیرد/);
+  assert.doesNotMatch(app, /درخواست حافظه پایدار|محافظت از دفترها/);
+});
+
+test('complete notebook covers are compact and centered on the bookshelf', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../app/globals.css'), 'utf8');
+  assert.match(css, /\.library-home \.notebook-cover \{[\s\S]*?width: min\(100%, 108px\);[\s\S]*?max-width: 108px;[\s\S]*?aspect-ratio: \.76 \/ 1;[\s\S]*?margin-inline: auto;/);
+  assert.match(css, /@media \(max-width: 850px\) \{[\s\S]*?\.library-home \.notebook-cover \{ width: min\(100%, 92px\)/);
+  assert.match(css, /@media \(max-width: 390px\) \{[\s\S]*?\.library-home \.notebook-cover \{ width: min\(100%, 84px\)/);
+});
+
+test('mobile royal-blue theme, dark history controls and smaller active-book icon are present', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../app/globals.css'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  assert.match(css, /@media\s*\(max-width:\s*850px\)[\s\S]*?background:\s*#061a38\s*!important/s);
+  assert.match(css, /\.page-actions \.history-toolbar-button[\s\S]*?background:\s*linear-gradient\(145deg,\s*#174b80,\s*#071f44\)\s*!important/s);
+  assert.match(css, /\.notebook-card\.selected \.notebook-cover-emblem[\s\S]*?color:\s*#075b35\s*!important/s);
+  assert.match(app, /notebook-cover-emblem"><NotebookIcon size=\{17\}/);
+  assert.match(css, /\.notebook-cover-emblem svg \{ width: 17px !important; height: 17px !important; \}/);
+});
+
+
+test('mobile preview shell remains royal blue even when previewed on a wide desktop viewport', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../app/globals.css'), 'utf8');
+  const marker = 'DAAP 0.4.9 — the mobile preview can be selected on a wide desktop viewport.';
+  const patchAt = css.lastIndexOf(marker);
+  assert.ok(patchAt >= 0, 'mobile preview theme override is present');
+  const patch = css.slice(patchAt);
+  assert.match(patch, /\.shell\.preview-mobile\s*\{[\s\S]*?background-color:\s*#061a38\s*!important;/);
+  assert.match(patch, /\.shell\.preview-mobile\s*\{[\s\S]*?background-image:[\s\S]*?linear-gradient\(148deg,\s*#123d70/);
+  assert.match(patch, /\.shell\.preview-mobile \.topbar,[\s\S]*?\.shell\.preview-mobile \.welcome,[\s\S]*?\{\s*background:\s*transparent\s*!important;/);
+  assert.doesNotMatch(patch.match(/\.shell\.preview-mobile\s*\{([\s\S]*?)\n\}/)?.[1] || '', /background:\s*var\(--bg\)/);
+});
+
+
+test('digital ink recognition request preserves timed vector strokes and selected language', () => {
+  const request = createInkRecognitionRequest({
+    requestId: 'req-1', pageId: 'page-1', language: 'fa', preContext: 'متن قبلی',
+    strokes: [
+      { id: 's1', color: '#112233', width: 3, points: [{ x: 12.2, y: 21.8, t: 0 }, { x: 15.7, y: 26.1, t: 45 }] },
+      { id: 's2', color: '#112233', width: 3, points: [{ x: 35, y: 42 }] },
+    ],
+  });
+  assert.equal(request.language, 'fa');
+  assert.deepEqual(request.writingArea, { width: 1000, height: 1414 });
+  assert.equal(request.strokes.length, 2);
+  assert.equal(request.lines.length, 1);
+  assert.deepEqual(request.strokes[0].points, [{ x: 12, y: 22, t: 0 }, { x: 16, y: 26, t: 45 }]);
+  assert.ok(request.strokes[1].points[0].t >= 45);
+  assert.equal(request.preContext, 'متن قبلی');
+});
+
+test('digital ink recognition result validation rejects malformed or unrelated messages', () => {
+  assert.equal(validateNativeInkResult({ type: 'daap:ink-recognition-result', requestId: 'r', pageId: 'p', language: 'en-US', text: 'hello', candidates: ['hello'] }), true);
+  assert.equal(validateNativeInkResult({ type: 'daap:ink-recognition-result', requestId: 'r', pageId: 'p', language: 'xx', text: 'hello' }), false);
+  assert.equal(validateNativeInkResult({ type: 'other', requestId: 'r', pageId: 'p', language: 'fa' }), false);
+});
+
+test('ink timestamps remain optional to keep older locally saved pages readable', () => {
+  const legacyPoint = { x: 12, y: 34, pressure: 0.5 };
+  assert.equal(legacyPoint.t, undefined);
+  const request = createInkRecognitionRequest({ requestId: 'r', pageId: 'p', language: 'en-US', strokes: [{ id: 's', color: '#112233', width: 2, points: [legacyPoint, { x: 20, y: 45 }] }] });
+  assert.ok(request.strokes[0].points[1].t > request.strokes[0].points[0].t);
+});
+
+
+test('handwriting UI exposes language choice and keeps original ink separate from OCR text', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  assert.match(app, /زبان تشخیص/);
+  assert.match(app, /option value=\"fa\"/);
+  assert.match(app, /option value=\"en-US\"/);
+  assert.match(app, /DAAPNativeInk/);
+  assert.match(app, /transcriptionText: recognizedText/);
+  assert.match(app, /inkStrokes: \[\.\.\.\(activePage\?\.inkStrokes \?\? \[\]\), stroke\]/);
+  assert.match(app, /دست‌نوشته اصلی حفظ شد/);
+});
+
+
+test('digital ink request separates distinct handwriting lines into single-line recognition areas', () => {
+  const request = createInkRecognitionRequest({
+    requestId: 'req-lines', pageId: 'page-lines', language: 'en-US',
+    strokes: [
+      { id: 'l1a', color: '#000000', width: 2, points: [{ x: 100, y: 100, t: 0 }, { x: 120, y: 110, t: 20 }] },
+      { id: 'l1b', color: '#000000', width: 2, points: [{ x: 150, y: 105, t: 40 }, { x: 180, y: 112, t: 60 }] },
+      { id: 'l2a', color: '#000000', width: 2, points: [{ x: 100, y: 260, t: 400 }, { x: 120, y: 270, t: 420 }] },
+    ],
+  });
+  assert.equal(request.lines.length, 2);
+  assert.equal(request.lines[0].strokes.length, 2);
+  assert.equal(request.lines[1].strokes.length, 1);
+  assert.ok(request.lines.every((line) => line.writingArea.height < 200));
+});
+
+
+test('selected handwriting recognition language is persisted with other user preferences', () => {
+  const values = new Map();
+  global.window = { localStorage: { getItem: (key) => values.has(key) ? values.get(key) : null, setItem: (key, value) => values.set(key, value) } };
+  try {
+    saveUserPreferences({ calendar: 'persian', inkLanguage: 'en-US', savedAt: '2026-11-22T00:00:00.000Z' });
+    assert.equal(getUserPreferences().inkLanguage, 'en-US');
+    saveUserPreferences({ calendar: 'persian', paperColor: '#f0f7ff', savedAt: '2026-11-22T00:01:00.000Z' });
+    assert.equal(getUserPreferences().inkLanguage, 'en-US');
+  } finally { delete global.window; }
+});
+
+
+test('approved DAAP logo is used on notebook covers, the open notebook header, and branded site areas', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../components/NotebookApp.tsx'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, '../components/LocalAuthGate.tsx'), 'utf8');
+  const cloud = fs.readFileSync(path.join(__dirname, '../components/CloudAccountPanel.tsx'), 'utf8');
+  const admin = fs.readFileSync(path.join(__dirname, '../app/admin/page.tsx'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../app/globals.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  const logo = fs.readFileSync(path.join(__dirname, '../public/daap-logo.png'));
+
+  assert.match(app, /className="notebook-cover-logo" src="\/daap-logo\.png"/);
+  assert.match(app, /className="editor-brand-logo"[\s\S]*?src="\/daap-logo\.png"/);
+  assert.match(app, /className="brand-mark"[\s\S]*?src="\/daap-logo\.png"/);
+  assert.match(auth, /src="\/daap-logo\.png"/);
+  assert.match(cloud, /src="\/daap-logo\.png"/);
+  assert.match(admin, /src="\/daap-logo\.png"/);
+  assert.match(css, /\.notebook-cover-logo\s*\{/);
+  assert.match(css, /\.editor-brand-logo\s*\{/);
+  assert.match(sw, /daftar-shell-v25/);
+  assert.match(sw, /url\.pathname === '\/daap-logo\.png'/);
+  assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+});

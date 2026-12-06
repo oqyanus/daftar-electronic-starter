@@ -1,0 +1,30 @@
+import { eq } from 'drizzle-orm';
+import { headers } from 'next/headers';
+import { getAuth } from './auth';
+import { getDb } from './db';
+import { user } from './schema';
+
+export async function getCurrentCloudSession() {
+  const auth = getAuth();
+  return auth.api.getSession({ headers: await headers() });
+}
+
+export async function isCurrentUserAdmin(): Promise<boolean> {
+  const current = await getCurrentCloudSession();
+  if (!current?.user?.id) return false;
+
+  const rows = await getDb()
+    .select({ role: user.role, banned: user.banned })
+    .from(user)
+    .where(eq(user.id, current.user.id))
+    .limit(1);
+
+  const account = rows[0];
+  if (!account || account.banned) return false;
+
+  const roles = String(account.role || 'user')
+    .split(',')
+    .map((role) => role.trim());
+
+  return roles.includes('admin');
+}

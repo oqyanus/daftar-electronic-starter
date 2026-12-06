@@ -1,0 +1,25 @@
+import Link from 'next/link';
+import { getAuth, isCloudAuthConfigured } from '@/lib/server/auth';
+import { headers } from 'next/headers';
+import CloudAccountPanel from '@/components/CloudAccountPanel';
+import AccountDashboard from '@/components/AccountDashboard';
+import { getAccountPanelData } from '@/lib/server/panels';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'حساب کاربری | DAAP' };
+
+export default async function AccountPage() {
+  if (!isCloudAuthConfigured()) return <CloudAccountPanel />;
+  try {
+    const auth = getAuth();
+    const current = await auth.api.getSession({ headers: await headers() });
+    if (!current?.user?.id) return <CloudAccountPanel />;
+    let data: Awaited<ReturnType<typeof getAccountPanelData>> | null = null;
+    let dataError = '';
+    try { data = await getAccountPanelData(current.user.id); }
+    catch { dataError = 'اتصال به پایگاه داده ابری برقرار نیست. دفترهای محلی شما مستقل و محفوظ هستند.'; }
+    return <AccountDashboard user={{ id: current.user.id, name: current.user.name, email: current.user.email }} data={data} dataError={dataError} />;
+  } catch {
+    return <main className="daap-panel-screen" dir="rtl"><section className="daap-panel-card"><h1>حساب ابری در دسترس نیست</h1><p>برای ورود، اتصال سرویس ابری و پایگاه داده باید پیکربندی شود.</p><Link href="/">بازگشت به دفترها</Link></section></main>;
+  }
+}
