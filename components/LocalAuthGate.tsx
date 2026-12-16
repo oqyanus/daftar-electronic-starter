@@ -74,7 +74,7 @@ export default function LocalAuthGate({ children }: { children: ReactNode }) {
     try {
       const normalizedUsername = username.trim().toLocaleLowerCase();
       if (normalizedUsername.length < 3) throw new Error('نام کاربری باید دست‌کم ۳ نویسه داشته باشد.');
-      if (password.length < 8) throw new Error('رمز عبور باید دست‌کم ۸ نویسه داشته باشد.');
+      if (password.length < 4 || password.length > 8) throw new Error('رمز عبور باید بین ۴ تا ۸ نویسه باشد.');
 
       if (screen === 'register') {
         if (password !== confirmPassword) throw new Error('تکرار رمز عبور با رمز اصلی یکسان نیست.');
@@ -115,8 +115,8 @@ export default function LocalAuthGate({ children }: { children: ReactNode }) {
       <p className="auth-subtitle">{registering ? 'برای ورود به دفترها، نام کاربری و رمز عبور خود را تعیین کنید.' : 'برای ورود به دفترهای ذخیره‌شده، مشخصات خود را وارد کنید.'}</p>
       <form onSubmit={(event) => void submit(event)} className="auth-form">
         <label>نام کاربری<input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" autoFocus placeholder="نام کاربری" required minLength={3}/></label>
-        <label>رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={registering ? 'new-password' : 'current-password'} placeholder="حداقل ۸ نویسه" required minLength={8}/></label>
-        {registering && <label>تکرار رمز عبور<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="رمز عبور را دوباره وارد کنید" required minLength={8}/></label>}
+        <label>رمز عبور<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={registering ? 'new-password' : 'current-password'} placeholder="۴ تا ۸ نویسه" required minLength={4} maxLength={8}/></label>
+        {registering && <label>تکرار رمز عبور<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="رمز عبور را دوباره وارد کنید" required minLength={4} maxLength={8}/></label>}
         {error && <div className="auth-error"><KeyRound size={16}/>{error}</div>}
         <button className="auth-submit" type="submit" disabled={busy}>{registering ? <UserRoundPlus size={18}/> : <LogIn size={18}/>} {busy ? 'در حال بررسی…' : registering ? 'ساخت حساب و ورود' : 'ورود به دفترها'}</button>
       </form>

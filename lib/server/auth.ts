@@ -74,8 +74,8 @@ function createAuthInstance() {
         banExpires: null,
         id,
       }),
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: 4,
+      maxPasswordLength: 8,
     },
     emailVerification: {
       sendOnSignUp: true,
